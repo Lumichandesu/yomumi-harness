@@ -26,7 +26,7 @@ if (-not $hasEnvKey -and [string]::IsNullOrWhiteSpace($keyFile)) {
 
 $sendArgs = @(
   '--no-env-file', 'run', (Join-Path $ToolDir 'src\cli.ts'),
-  '--send', '--confirm-count', '35',
+  '--send', '--confirm-count', '35', '--live-api',
   '--manifest', $Manifest,
   '--package-dir', $PackageDir,
   '--codes-file', $CodesFile,

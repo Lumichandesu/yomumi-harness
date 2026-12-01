@@ -23,7 +23,10 @@ export function parseCli(argv: string[], env: NodeJS.ProcessEnv): { help?: boole
   const send = flag(a, "--send");
   if (dry === send) throw failClosed("specify exactly one of --dry-run or --send");
   const apiBase = arg(a, "--api-base");
+  const liveApi = flag(a, "--live-api");
   if (apiBase && !isLocalhostBase(apiBase)) throw failClosed("--api-base is allowed only for localhost");
+  if (apiBase && liveApi) throw failClosed("use either --api-base (localhost) or --live-api, not both");
+  if (!apiBase && !liveApi) throw failClosed("missing --api-base (localhost) or --live-api; refusing to call the live API");
   const confirmRaw = arg(a, "--confirm-count");
   let confirmCount: number | undefined;
   if (confirmRaw != null) {
@@ -59,6 +62,7 @@ export function parseCli(argv: string[], env: NodeJS.ProcessEnv): { help?: boole
       assignmentFile,
       idempotencyFile,
       apiBase,
+      liveApi,
       throttleMs,
       from: arg(a, "--from") ?? DEFAULT_FROM,
       replyTo: arg(a, "--reply-to") ?? DEFAULT_REPLY_TO,
@@ -77,6 +81,8 @@ Usage:
 Required: --manifest --package-dir --assignment-file --idempotency-file --qa-hashes
 Codes: --codes-file (default: LumiPC Alpha Codes path)  Key: BREVO_API_KEY or --brevo-key-file
 Dry-run validates all 35 and sends ONE rendered sample to --test-to only.
+A real send requires --live-api (no --api-base). Tests and stubs use --api-base on localhost only.
+Dry-run does not write the send idempotency ledger.
 `;
 }
 

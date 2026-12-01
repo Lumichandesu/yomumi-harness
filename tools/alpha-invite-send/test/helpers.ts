@@ -1,6 +1,20 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isLocalhostBase } from "../src/paths";
+
+/** Tests must never call a non-localhost URL, including api.brevo.com. */
+const originalFetch = globalThis.fetch.bind(globalThis);
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  if (!isLocalhostBase(raw)) {
+    throw new Error("test refused non-localhost fetch");
+  }
+  return originalFetch(input, init);
+}) as typeof fetch;
+
+/** Unused localhost base for fail-closed cases that should not send. */
+export const DEFAULT_TEST_API_BASE = "http://127.0.0.1:9";
 
 export const FIXTURES = join(import.meta.dir, "fixtures");
 export const PACKAGE = join(FIXTURES, "package");
@@ -66,9 +80,13 @@ export async function workdir(): Promise<{ dir: string; assignment: string; idem
   };
 }
 
-export function baseArgs(wd: { assignment: string; idem: string }, extra: string[] = []): string[] {
+export function baseArgs(
+  wd: { assignment: string; idem: string },
+  extra: string[] = [],
+  opts?: { apiBase?: string | null },
+): string[] {
   const bunBin = process.execPath;
-  return [
+  const args = [
     bunBin,
     "run",
     join(import.meta.dir, "../src/cli.ts"),
@@ -86,8 +104,12 @@ export function baseArgs(wd: { assignment: string; idem: string }, extra: string
     QA,
     "--throttle-ms",
     "0",
-    ...extra,
   ];
+  if (opts?.apiBase !== null) {
+    args.push("--api-base", opts?.apiBase ?? DEFAULT_TEST_API_BASE);
+  }
+  args.push(...extra);
+  return args;
 }
 
 export async function runCli(

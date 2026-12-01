@@ -22,6 +22,7 @@ export type SendArgs = {
   assignmentFile: string;
   idempotencyFile: string;
   apiBase?: string;
+  liveApi?: boolean;
   throttleMs: number;
   from: string;
   replyTo: string;
@@ -136,19 +137,14 @@ export async function runSend(args: SendArgs): Promise<Counts> {
     const item = rendered[0]!;
     const body = await payloadFor(args, item, testTo, "Dry-run test");
     try {
-      const res = await sendBrevo(body, args.apiKey, args.apiBase);
+      await sendBrevo(body, args.apiKey, args.apiBase, args.liveApi === true);
       counts.sent++;
-      const hash = recipientHash(item.assignment.email, item.assignment.code);
-      await appendIdempotency(args.idempotencyFile, args.codesFile, log, {
-        recipientHash: hash,
-        messageId: res.messageId,
-        at: new Date().toISOString(),
-      });
     } catch (e) {
       counts.failed++;
       printCounts(counts);
       throw e;
     }
+    // Dry-run must never write the send idempotency ledger.
     printCounts(counts);
     return counts;
   }
@@ -173,7 +169,7 @@ export async function runSend(args: SendArgs): Promise<Counts> {
       item.row.name,
     );
     try {
-      const res = await sendBrevo(body, args.apiKey, args.apiBase);
+      const res = await sendBrevo(body, args.apiKey, args.apiBase, args.liveApi === true);
       counts.sent++;
       await appendIdempotency(args.idempotencyFile, args.codesFile, log, {
         recipientHash: hash,

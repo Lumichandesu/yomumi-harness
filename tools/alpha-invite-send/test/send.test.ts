@@ -15,9 +15,28 @@ import {
 } from "./helpers";
 
 const secrets = () => {
-  const md = readFileSync(CODES, "utf8");
-  const codes = [...md.matchAll(/FAKE-[A-Z0-9-]+/g)].map((m) => m[0]);
-  return [KEY, ...codes];
+  const out = new Set<string>([KEY]);
+  for (const file of [CODES, join(FIXTURES, "codes-vault-shape.md")]) {
+    const md = readFileSync(file, "utf8");
+    for (const m of md.matchAll(/FAKE-[A-Z0-9-]+/g)) out.add(m[0]!);
+    for (const line of md.split(/\r?\n/)) {
+      if (!line.trim().startsWith("|")) continue;
+      const cells = line
+        .trim()
+        .replace(/^\|/, "")
+        .replace(/\|$/, "")
+        .split("|")
+        .map((s) => s.trim());
+      const code = cells[2] ?? "";
+      if (code && code.toUpperCase() !== "CODE" && /FAKE/i.test(code) && !/^[-:]+$/.test(code)) {
+        out.add(code);
+      }
+    }
+    for (const m of md.matchAll(/`([^\`]+)`/g)) {
+      if (/FAKE/i.test(m[1]!)) out.add(m[1]!);
+    }
+  }
+  return [...out];
 };
 
 function assertRedacted(stdout: string, stderr: string) {
@@ -174,6 +193,51 @@ describe("cli fail-closed", () => {
 });
 
 describe("dry-run and send against local stub", () => {
+
+  test("dry-run does not write the send ledger; later --send still sends 35", async () => {
+    const stub = await startStub();
+    const wd = await workdir();
+    try {
+      const dry = await runCli(
+        baseArgs(wd, ["--dry-run", "--test-to", "qa-test@example.com", "--api-base", stub.base]),
+        { BREVO_API_KEY: KEY },
+      );
+      expect(dry.exit).toBe(0);
+      expect(dry.stdout).toMatch(/sent: 1\s+failed: 0\s+skipped: 0/);
+      const ledger = existsSync(wd.idem) ? readFileSync(wd.idem, "utf8").trim() : "";
+      expect(ledger).toBe("");
+      const send = await runCli(
+        baseArgs(wd, ["--send", "--confirm-count", "35", "--api-base", stub.base]),
+        { BREVO_API_KEY: KEY },
+      );
+      expect(send.exit).toBe(0);
+      expect(send.stdout).toMatch(/sent: 35\s+failed: 0\s+skipped: 0/);
+      expect(stub.requests.length).toBe(36);
+      expect(stub.requests[0]?.to).toEqual(["qa-test@example.com"]);
+      assertRedacted(dry.stdout, dry.stderr);
+      assertRedacted(send.stdout, send.stderr);
+    } finally {
+      stub.stop();
+    }
+  });
+
+  test("no --api-base and no --live-api fails closed with no network call", async () => {
+    const stub = await startStub();
+    const wd = await workdir();
+    try {
+      const r = await runCli(
+        baseArgs(wd, ["--dry-run", "--test-to", "qa-test@example.com"], { apiBase: null }),
+        { BREVO_API_KEY: KEY },
+      );
+      expect(r.exit).toBe(1);
+      expect(r.stderr).toMatch(/missing --api-base|refusing to call the live API/);
+      expect(stub.requests.length).toBe(0);
+      assertRedacted(r.stdout, r.stderr);
+    } finally {
+      stub.stop();
+    }
+  });
+
   test("dry-run validates all and sends one sample to --test-to only", async () => {
     const stub = await startStub();
     const wd = await workdir();

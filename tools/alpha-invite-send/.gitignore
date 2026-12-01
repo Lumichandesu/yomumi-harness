@@ -8,3 +8,5 @@ idempotency*.jsonl
 *.log
 evidence-local/
 .DS_Store
+*.tmp
+*.*.tmp

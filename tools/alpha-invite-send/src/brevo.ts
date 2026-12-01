@@ -1,6 +1,8 @@
 import { failClosed, isLocalhostBase } from "./paths";
 import { errorStatus } from "./log";
 
+export const LIVE_API_ROOT = "https://api.brevo.com";
+
 export type BrevoPayload = {
   sender: { email: string; name?: string };
   replyTo: { email: string };
@@ -13,20 +15,25 @@ export type BrevoPayload = {
 
 export type BrevoResult = { messageId: string };
 
-export function apiUrl(base: string | undefined): string {
-  const root = (base ?? "https://api.brevo.com").replace(/\/$/, "");
-  if (base && !isLocalhostBase(base)) {
-    throw failClosed("--api-base is allowed only for localhost");
+export function apiUrl(base: string | undefined, liveApi = false): string {
+  if (base && liveApi) {
+    throw failClosed("use either --api-base (localhost) or --live-api, not both");
   }
-  return `${root}/v3/smtp/email`;
+  if (base) {
+    if (!isLocalhostBase(base)) throw failClosed("--api-base is allowed only for localhost");
+    return `${base.replace(/\/$/, "")}/v3/smtp/email`;
+  }
+  if (liveApi) return `${LIVE_API_ROOT}/v3/smtp/email`;
+  throw failClosed("missing --api-base (localhost) or --live-api; refusing to call the live API");
 }
 
 export async function sendBrevo(
   payload: BrevoPayload,
   apiKey: string,
   base: string | undefined,
+  liveApi = false,
 ): Promise<BrevoResult> {
-  const url = apiUrl(base);
+  const url = apiUrl(base, liveApi);
   const res = await fetch(url, {
     method: "POST",
     headers: {
