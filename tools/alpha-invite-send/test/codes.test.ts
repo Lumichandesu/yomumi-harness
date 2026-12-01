@@ -80,4 +80,26 @@ describe("vault-shaped table", () => {
       expect(out.includes(e.value)).toBe(false);
     }
   });
+
+  test("parses multiple appended vault tables, skipping repeated headers and separators", () => {
+    const md = readFileSync(join(FIXTURES, "codes-vault-multitable.md"), "utf8");
+    const r = parser.parse(md);
+    expect(r.unused.length).toBe(5);
+    expect(r.used.length).toBe(0);
+    const ids = r.entries.map((e) => e.id).sort();
+    expect(ids).toEqual(["MT-01", "MT-02", "MT-03", "MT-04", "MT-05"]);
+    const mt02 = r.entries.find((e) => e.id === "MT-02");
+    expect(mt02?.status).toBe("unused");
+    expect(mt02?.value).toBe("FAKEB2*INV@02.!!XXXX");
+    const out = formatProbe(r, "codes-vault-multitable.md");
+    for (const e of r.entries) {
+      expect(out.includes(e.value)).toBe(false);
+    }
+  });
+
+  test("fails closed on duplicate active labels across tables", () => {
+    expect(() => parser.parse(readFileSync(join(FIXTURES, "codes-vault-dup-active.md"), "utf8"))).toThrow(
+      /duplicate active label MT-09/,
+    );
+  });
 });
