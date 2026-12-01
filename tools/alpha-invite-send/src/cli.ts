@@ -67,14 +67,15 @@ export function parseCli(argv: string[], env: NodeJS.ProcessEnv): ParsedCli {
   if (apiBase && smtpFlag) throw failClosed("use either --api-base (localhost) or --smtp, not both");
   if (liveApi && smtpFlag) throw failClosed("use either --live-api or --smtp, not both");
 
-  const hasApiKey = Boolean((env.BREVO_API_KEY ?? "").trim() || arg(a, "--brevo-key-file"));
   let transport: "http" | "smtp";
-  if (apiBase || liveApi) {
+  if (apiBase) {
     transport = "http";
-  } else if (smtpFlag || smtpHostRaw || !hasApiKey) {
+  } else if (liveApi) {
+    transport = "http";
+  } else if (smtpFlag) {
     transport = "smtp";
   } else {
-    throw failClosed("missing --api-base (localhost) or --live-api; refusing to call the live API");
+    throw failClosed("missing --smtp or --live-api (or --api-base on localhost); refusing to send");
   }
 
   const confirmRaw = arg(a, "--confirm-count");
@@ -164,7 +165,7 @@ An unknown or empty wave fails closed. --confirm-count must equal the selected w
 --max-per-run defaults to 300 (Brevo free daily cap) and fails closed before sending if exceeded.
 Required for send/dry-run: --manifest --package-dir --assignment-file --idempotency-file --qa-hashes --confirm-count
 Codes: --codes-file (default: LumiPC Alpha Codes path)
-Transport: --smtp (Brevo SMTP relay, default when BREVO_API_KEY is not set), or --live-api (HTTP, needs BREVO_API_KEY / --brevo-key-file).
+Transport: a real send requires explicit --smtp (Brevo SMTP relay) or --live-api (HTTP, needs BREVO_API_KEY / --brevo-key-file). With neither, the tool fails closed.
 SMTP credentials: Windows DPAPI CurrentUser file (default LumiPC path) or --smtp-creds-file. Never printed.
 --preflight-smtp checks that the credentials file exists and decrypts; no values, no network.
 Tests and stubs use --api-base or --smtp-host on localhost only.

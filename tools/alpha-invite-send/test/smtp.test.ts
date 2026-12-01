@@ -66,7 +66,7 @@ describe("SMTP preflight", () => {
     assertNoSecrets(r.stdout, r.stderr);
   });
 
-  test("DPAPI CurrentUser wrapper decrypts in-process", async () => {
+  test.skipIf(process.platform !== "win32")("DPAPI CurrentUser wrapper decrypts in-process", async () => {
     const dir = await mkdtemp(join(tmpdir(), "smtp-dpapi-"));
     const path = join(dir, "creds.json.dpapi.json");
     const inner = JSON.stringify({ username: SMTP_FAKE_USER, smtpKey: SMTP_FAKE_KEY });
@@ -88,7 +88,7 @@ describe("SMTP preflight", () => {
     assertNoSecrets(r.stdout, r.stderr);
   });
 
-  test("corrupt DPAPI wrapper fails closed without leaking", async () => {
+  test.skipIf(process.platform !== "win32")("corrupt DPAPI wrapper fails closed without leaking", async () => {
     const dir = await mkdtemp(join(tmpdir(), "smtp-dpapi-bad-"));
     const path = join(dir, "creds.json.dpapi.json");
     writeFileSync(
@@ -152,11 +152,10 @@ describe("SMTP send against local stub", () => {
     }
   });
 
-  test("no API key and no --api-base uses SMTP (localhost stub via flags)", async () => {
+  test("without --smtp or --live-api fails closed even if --smtp-host is set", async () => {
     const stub = await startSmtpStub();
     const wd = await workdir();
     try {
-      // default transport when the API key is absent: --smtp is optional if smtp-host is set
       const r = await runCli(
         baseArgs(
           wd,
@@ -165,8 +164,9 @@ describe("SMTP send against local stub", () => {
         ),
         { BREVO_API_KEY: "" },
       );
-      expect(r.exit).toBe(0);
-      expect(stub.messages.length).toBe(1);
+      expect(r.exit).toBe(1);
+      expect(r.stderr).toMatch(/missing --smtp or --live-api|refusing to send/);
+      expect(stub.messages.length).toBe(0);
       assertNoSecrets(r.stdout, r.stderr);
     } finally {
       await stub.stop();

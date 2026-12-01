@@ -1,6 +1,7 @@
 # Real-send wrapper for the scheduled task. Does not print the key or any invite code.
-# Uses Brevo SMTP by default (DPAPI credentials preflight, no values printed). If BREVO_API_KEY or
-# BREVO_API_KEY_FILE is set, uses the HTTP live API instead. This script never searches for or prints a key.
+# Always passes an explicit transport flag: --smtp (DPAPI credentials preflight, no values printed)
+# or --live-api if BREVO_API_KEY or BREVO_API_KEY_FILE is set. Never relies on implicit SMTP.
+# This script never searches for or prints a key.
 #
 # -ConfirmCount is required for a real send and is passed through to --confirm-count.
 # It must exactly equal the selected wave's sendable count (channel=email and send_state='CHECK then send').

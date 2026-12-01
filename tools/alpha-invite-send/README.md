@@ -8,7 +8,7 @@ Lives on LumiPC under a harness worktree at `tools/alpha-invite-send/`. After me
 
 - **Never** open, read, print, log, or write `D:\Projects\Knowledge\Yomumi Alpha Codes.md` except through this tool at runtime. The tool **never writes** that file. Agents must not `stat`, `grep`, or dump it.
 - The default `--codes-file` is that path. Pass a different path in tests.
-- Default transport is Brevo SMTP (`smtp-relay.brevo.com:587` STARTTLS) using the LumiPC DPAPI credentials file. The key is decrypted in-process as the current Windows user and is never printed, logged, or persisted. `--preflight-smtp` checks that the file exists and decrypts (no values, no network). HTTP `--live-api` still accepts `BREVO_API_KEY` or `--brevo-key-file` / `BREVO_API_KEY_FILE`. This tool does not search for a key.
+- A real send requires an explicit `--smtp` or `--live-api` (or a localhost `--api-base`). With neither, the tool fails closed and does not fall back to the live SMTP relay. `--smtp` uses Brevo SMTP (`smtp-relay.brevo.com:587` STARTTLS) and the LumiPC DPAPI credentials file. The key is decrypted in-process as the current Windows user, only on an SMTP real send or `--preflight-smtp`, and is never printed, logged, or persisted. `--preflight-smtp` checks that the file exists and decrypts (no values, no network). HTTP `--live-api` accepts `BREVO_API_KEY` or `--brevo-key-file` / `BREVO_API_KEY_FILE`. This tool does not search for a key.
 - Logs and stdout show only counts and the assignment-file path + count. The idempotency file stores `sha256(email+code)` and Brevo `messageId` only. Never log a code, the key, or a raw API error body (HTTP status and Brevo `code` only).
 - The assignment file (`--assignment-file`) is the only place codes are written. It is gitignored. Agents do not read it; print only its path and count.
 - Test with fake codes, a fake key, and `@example.com` recipients only. `--api-base` and `--smtp-host` are allowed only for localhost. Tests use a local SMTP stub, never the real relay.
@@ -46,11 +46,11 @@ If a later manifest differs, these would need code changes (do not guess ahead o
 
 `--dry-run --test-to <addr> --confirm-count <n>` validates every sendable render, then sends **one** rendered sample (the first row) to that address only. It never sends to a list address in this mode.
 
-`--send --confirm-count <n> --smtp` is the default real send when no API key is set (Brevo SMTP relay). `--live-api` remains available for the HTTP API when a key is present. Without `--smtp`, `--live-api`, or a localhost `--api-base`/`--smtp-host`, a present API key still fails closed (no live HTTP). `<n>` must exactly equal the manifest sendable count. `--dry-run` does **not** write the send idempotency ledger, so a later `--send` on the same `--idempotency-file` still delivers to every sendable row.
+`--send --confirm-count <n>` requires explicit `--smtp` (Brevo SMTP relay) or `--live-api` (HTTP API, needs a key), or a localhost `--api-base`. With none of those flags, the tool fails closed (no live SMTP and no live HTTP). `--smtp-host` alone is not enough. `<n>` must exactly equal the manifest sendable count. `--dry-run` does **not** write the send idempotency ledger, so a later `--send` on the same `--idempotency-file` still delivers to every sendable row.
 
 ## Product Marketer: real-send command
 
-From the tool directory. SMTP is the default (preflight the DPAPI creds file first). To use the HTTP API instead, set `BREVO_API_KEY` or `BREVO_API_KEY_FILE`. First print the sendable count from the manifest you will send, then pass that number as `--confirm-count`:
+From the tool directory. Pass `--smtp` explicitly for the Brevo SMTP relay (preflight the DPAPI creds file first). To use the HTTP API instead, pass `--live-api` and set `BREVO_API_KEY` or `BREVO_API_KEY_FILE`. First print the sendable count from the manifest you will send, then pass that number as `--confirm-count`:
 
 ```powershell
 & "$env:USERPROFILE\.bun\bin\bun.exe" --no-env-file run src/cli.ts --print-sendable-count --manifest "<PACKAGE>\manifest\send-manifest.csv"

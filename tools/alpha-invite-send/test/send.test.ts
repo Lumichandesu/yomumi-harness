@@ -274,7 +274,7 @@ describe("dry-run and send against local stub", () => {
         { BREVO_API_KEY: KEY },
       );
       expect(r.exit).toBe(1);
-      expect(r.stderr).toMatch(/missing --api-base|refusing to call the live API/);
+      expect(r.stderr).toMatch(/missing --smtp or --live-api|missing --api-base|refusing to send|refusing to call the live API/);
       expect(stub.requests.length).toBe(0);
       assertRedacted(r.stdout, r.stderr);
     } finally {
