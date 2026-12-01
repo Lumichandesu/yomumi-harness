@@ -4,7 +4,10 @@
  *   1. the caller explicitly tagged it `sensitivity: 'non-sensitive'` (no tag = deny);
  *   2. the kind is draft / summary / research (never code, review or security);
  *   3. the text passes the local screen below (no code, no Yomumi/vault/repo content, no secrets, no security topic);
- *   4. DEEPSEEK_HARNESS_URL is configured (unset = route disabled).
+ *   4. DEEPSEEK_HARNESS_ENABLED=true AND DEEPSEEK_HARNESS_URL is set (flag OFF by default).
+ * Verified 2026-12-01: the app is CLOUD (profile provider `deepseek-account`, model `deepseek-flash`,
+ * api.deepseek.com, live outbound 443). So there is NO code route at all (Engineering Lead decision); code,
+ * review and security kinds are always local.
  * Everything else stays on local Inkling 2 Mini, then gemma-4-12b-it (see LOCAL_SECURITY_MODELS in routing.ts).
  * The screen is a guard rail, not a guarantee: callers must still never tag Yomumi material as non-sensitive.
  */
@@ -50,6 +53,7 @@ export function decideExternalRoute(input: ExternalRouteInput, env: Record<strin
   if (input.attachments?.length) return deny('file attachments are never sent to the external route');
   const hit = screenExternalText(input.prompt);
   if (hit) return deny(`screen matched: ${hit}`);
+  if ((env.DEEPSEEK_HARNESS_ENABLED || '').trim() !== 'true') return deny('DEEPSEEK_HARNESS_ENABLED is off (default)');
   if (!deepseekHarnessUrl(env)) return deny('DEEPSEEK_HARNESS_URL not configured (route disabled)');
   return { allowed: true, target: 'deepseek-harness', reason: 'explicitly tagged non-sensitive public drafting; screen passed' };
 }
