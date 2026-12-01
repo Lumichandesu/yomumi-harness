@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { decideExternalRoute } from '../src/external-route';
 
 // Dummy prompts only. Nothing is sent anywhere: decideExternalRoute is a pure local decision.
-const ENV = { DEEPSEEK_HARNESS_URL: 'http://127.0.0.1:65000/dummy' };
+const ENV = { DEEPSEEK_HARNESS_ENABLED: 'true', DEEPSEEK_HARNESS_URL: 'http://127.0.0.1:65000/dummy' };
 const ok = (prompt: string, kind = 'summary') => decideExternalRoute({ prompt, kind, sensitivity: 'non-sensitive' }, ENV);
 
 describe('DeepSeek Harness route: default deny', () => {
@@ -11,8 +11,18 @@ describe('DeepSeek Harness route: default deny', () => {
       expect(decideExternalRoute({ prompt: 'Summarize the history of tea', kind: 'summary', sensitivity }, ENV).allowed).toBe(false);
     }
   });
+  test('flag is OFF by default: URL alone does not enable the route', () => {
+    for (const flag of [undefined, '', 'false', '1', 'TRUE']) {
+      expect(decideExternalRoute({ prompt: 'Summarize the history of tea', kind: 'summary', sensitivity: 'non-sensitive' }, { DEEPSEEK_HARNESS_URL: 'http://127.0.0.1:65000/dummy', DEEPSEEK_HARNESS_ENABLED: flag }).allowed).toBe(false);
+    }
+  });
+  test('no code route exists: code/review/hard kinds stay local even with the flag on', () => {
+    for (const kind of ['code', 'codegen', 'review', 'hard', 'short']) {
+      expect(decideExternalRoute({ prompt: 'Write a haiku about rain', kind, sensitivity: 'non-sensitive' }, ENV).target).toBe('local');
+    }
+  });
   test('route disabled when the URL is not configured', () => {
-    expect(decideExternalRoute({ prompt: 'Summarize the history of tea', kind: 'summary', sensitivity: 'non-sensitive' }, {}).allowed).toBe(false);
+    expect(decideExternalRoute({ prompt: 'Summarize the history of tea', kind: 'summary', sensitivity: 'non-sensitive' }, { DEEPSEEK_HARNESS_ENABLED: 'true' }).allowed).toBe(false);
   });
   test('only draft/summary/research kinds qualify', () => {
     for (const kind of ['code', 'hard', 'review', 'security', 'easy', undefined]) {
