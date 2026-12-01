@@ -2,7 +2,7 @@
 
 Local Bun + TypeScript tool for the 3 Dec 2026 07:00 Asia/Bangkok Alpha invite email. It is **not** part of yomumi-platform and is **not** deployed. Product Marketer runs the real send. Agents do not.
 
-Lives on LumiPC at `D:\Projects\yomumi-harness-wt-alpha-invite-send\tools\alpha-invite-send\` (branch `tools/alpha-invite-send`, draft PR). After merge it will be `D:\Projects\yomumi-harness\tools\alpha-invite-send\`. The Task Scheduler task `Yomumi-Alpha-Invite-Send-2026-12-03` is **registered and Disabled**. Do not enable it until the CEO's go.
+Lives on LumiPC under a harness worktree at `tools/alpha-invite-send/`. After merge it will be `D:\Projects\yomumi-harness\tools\alpha-invite-send\`. The Task Scheduler task `Yomumi-Alpha-Invite-Send-2026-12-03` is **registered and Disabled**. Do not enable it, re-register it, or change its current registration in this change. The existing registration still points at the older worktree wrapper (hard-coded confirm-count 35) and would stay wrong until a later, explicit re-registration with `-ConfirmCount` from the new manifest.
 
 ## Secret rules
 
@@ -15,25 +15,47 @@ Lives on LumiPC at `D:\Projects\yomumi-harness-wt-alpha-invite-send\tools\alpha-
 
 ## What it sends
 
-- Only rows in `manifest/send-manifest.csv` with `channel=email` and `send_state=CHECK then send`. The file has no `sendable` column. The tool **fails closed** if that filter is not exactly 35.
+- Only rows in `manifest/send-manifest.csv` with `channel=email` and `send_state=CHECK then send`. The file has no `sendable` column. There is **no hard-coded list size**. `--send` and `--dry-run` require `--confirm-count`, which must exactly equal that computed sendable count or the tool **fails closed**.
 - Subject and draft body from each row; `{{NAME}}` from the manifest; `{{INVITE_CODE}}` from one unused code.
-- That row's PDFs, after every attachment matches both `pdf/SHA256SUMS.txt` and the QA v5 hash file (`hashes/qa-v5-pdf-sha256.txt`, copied from the v5 package; PDFs were unchanged in v5).
+- That row's PDFs, after every attachment matches both `pdf/SHA256SUMS.txt` and the QA hash file passed as `--qa-hashes`. The check is generic (filename + SHA-256). The current v5 package uses `hashes/qa-v5-pdf-sha256.txt` (copied from the v5 package; PDFs were unchanged in v5). For a later package, pass that package's QA hash file; do not assume a `qa-v5-*` filename.
 - From `official@yomumi.moe`. Reply-To is `support-drafter@yomumi.moe` (confirmed).
 - Throttle: default 4000 ms between real sends (`--throttle-ms`).
 - Stops on the first Brevo error. No blind retry. Re-runs skip anyone already in the idempotency log.
 
+## Manifest columns (current package, also used for a v6 file)
+
+The tool reads these existing columns and does not guess a new v6 schema:
+
+- Required: `id`, `name`, `channel`, `address`, `attachments`, `subject`, `draft`, `send_state`
+- Optional (carried through, not used for the sendable filter): `group`, `language`
+- Sendable filter: `channel=email` **and** `send_state=CHECK then send` (exact strings after trim)
+- Attachments: `file + file` lists, resolved under the package `pdf/` directory
+- Draft pointer: a path under the package, as in the current manifest
+
+If a later manifest differs, these would need code changes (do not guess ahead of the file):
+
+- A `sendable` column, or different `send_state` / `channel` values
+- Renamed, missing, or extra required columns
+- A new attachment syntax, draft-pointer format, or PDFs not listed in `pdf/SHA256SUMS.txt` / the QA hash file
+- New body placeholders besides `{{NAME}}` and `{{INVITE_CODE}}`
+- A different codes-label mapping (today: the label's first token equals the manifest `id`)
+
 ## Modes
 
-`--dry-run --test-to <addr>` validates all 35 renders, then sends **one** rendered sample (the first row) to that address only. It never sends to a list address in this mode.
+`--print-sendable-count --manifest <csv>` prints only the sendable row count and exits. Use this when registering the task or setting `-ConfirmCount`.
 
-`--send --confirm-count 35 --live-api` is required for a real send (the live Brevo API is opt-in; without `--live-api` or a localhost `--api-base` the tool fails closed and makes no network call). The count must be 35 and must match the manifest. `--dry-run` does **not** write the send idempotency ledger, so a later `--send` on the same `--idempotency-file` still delivers to all 35.
+`--dry-run --test-to <addr> --confirm-count <n>` validates every sendable render, then sends **one** rendered sample (the first row) to that address only. It never sends to a list address in this mode.
+
+`--send --confirm-count <n> --live-api` is required for a real send (the live Brevo API is opt-in; without `--live-api` or a localhost `--api-base` the tool fails closed and makes no network call). `<n>` must exactly equal the manifest sendable count. `--dry-run` does **not** write the send idempotency ledger, so a later `--send` on the same `--idempotency-file` still delivers to every sendable row.
 
 ## Product Marketer: real-send command
 
-From the tool directory, with `BREVO_API_KEY` already in the environment (or `BREVO_API_KEY_FILE` set to a path you choose):
+From the tool directory, with `BREVO_API_KEY` already in the environment (or `BREVO_API_KEY_FILE` set to a path you choose). First print the sendable count from the manifest you will send, then pass that number as `--confirm-count`:
 
 ```powershell
-& "$env:USERPROFILE\.bun\bin\bun.exe" --no-env-file run src/cli.ts --send --confirm-count 35 --live-api `
+& "$env:USERPROFILE\.bun\bin\bun.exe" --no-env-file run src/cli.ts --print-sendable-count --manifest "<PACKAGE>\manifest\send-manifest.csv"
+
+& "$env:USERPROFILE\.bun\bin\bun.exe" --no-env-file run src/cli.ts --send --confirm-count <n> --live-api `
   --manifest "<PACKAGE>\manifest\send-manifest.csv" `
   --package-dir "<PACKAGE>" `
   --codes-file "D:\Projects\Knowledge\Yomumi Alpha Codes.md" `
@@ -43,7 +65,9 @@ From the tool directory, with `BREVO_API_KEY` already in the environment (or `BR
   --throttle-ms 4000
 ```
 
-Use `--brevo-key-file <path>` instead of the env var if you prefer. A `--dry-run --test-to <your addr>` may use the same `--idempotency-file` as the real send; dry-run will not mark anyone as already sent.
+Point `--qa-hashes` at the current package's QA hash file (the v5 filename above is only an example of the present package). Use `--brevo-key-file <path>` instead of the env var if you prefer. A `--dry-run --test-to <your addr> --confirm-count <n>` may use the same `--idempotency-file` as the real send; dry-run will not mark anyone as already sent.
+
+The wrapper `scripts/run-real-send.ps1` requires `-ConfirmCount` and passes it through. `-PrintSendableCount` prints the count and exits without sending.
 
 ## Masked codes probe
 
@@ -51,20 +75,23 @@ Use `--brevo-key-file <path>` instead of the env var if you prefer. A `--dry-run
 bun --no-env-file run src/probe-cli.ts --codes-file "D:\Projects\Knowledge\Yomumi Alpha Codes.md"
 ```
 
-Read-only. Prints section headings, layouts, masked codes (letters=`X`, digits=`#`), and used/unused/total counts. It refuses to print if a code escapes the mask. Lumi approved a run on the real file (09:51, via Lumine). **This has not been run yet: LumiPC was offline.** Run it on LumiPC, then adapt the parser if needed, and re-test with fake data only. Do not dry-run with real codes until that is done.
+Read-only. Prints section headings, layouts, masked codes (letters=`X`, digits=`#`), and used/unused/total counts. It refuses to print if a code escapes the mask. Lumi approved a run on the real file (09:51, via Lumine). The parser was adapted after that probe. Do not dry-run with real codes from this change.
 
 ## Task Scheduler (registered, Disabled)
 
-`scripts/Register-AlphaInviteSendTask.ps1` creates `Yomumi-Alpha-Invite-Send-2026-12-03` for 3 Dec 2026 07:00 Asia/Bangkok (`SE Asia Standard Time`) and **disables** it. It does not embed the key. **Do not enable it** until the CEO's go.
+The task `Yomumi-Alpha-Invite-Send-2026-12-03` is already registered and **Disabled**. **Do not enable it, re-register it, or change that registration here.**
+
+`scripts/Register-AlphaInviteSendTask.ps1` can create that task for 3 Dec 2026 07:00 Asia/Bangkok (`SE Asia Standard Time`) and **disables** it. It does not embed the key. It now requires `-ConfirmCount` (compute it with `--print-sendable-count` / `-PrintSendableCount`). Only run the register script later, when someone explicitly intends to replace the current registration.
 
 ```powershell
 powershell -File scripts\Register-AlphaInviteSendTask.ps1 `
   -ToolDir '<TOOL>' -PackageDir '<PACKAGE>' `
   -AssignmentFile 'D:\Projects\.tmp\alpha-invite-assignment.json' `
   -IdempotencyFile 'D:\Projects\.tmp\alpha-invite-idempotency.jsonl' `
-  -QaHashes '<TOOL>\hashes\qa-v5-pdf-sha256.txt'
+  -QaHashes '<TOOL>\hashes\qa-v5-pdf-sha256.txt' `
+  -ConfirmCount <n>
 
-# After CEO go:
+# After CEO go (and only after the registration points at this wrapper with the right count):
 Enable-ScheduledTask -TaskName 'Yomumi-Alpha-Invite-Send-2026-12-03'
 ```
 
@@ -74,7 +101,7 @@ Enable-ScheduledTask -TaskName 'Yomumi-Alpha-Invite-Send-2026-12-03'
 bun test
 ```
 
-Fake data only, plus a localhost Brevo stub. Covers fail-closed cases, confirm-count, idempotent re-run, stop-on-error, and log redaction.
+Fake data only, plus a localhost Brevo stub. Covers fail-closed cases, confirm-count matching a 35-row and a 10-row fixture, `--print-sendable-count`, idempotent re-run, stop-on-error, and log redaction. Tests never reach `api.brevo.com`.
 
 ## Open questions
 

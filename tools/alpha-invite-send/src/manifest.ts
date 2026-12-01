@@ -1,4 +1,4 @@
-import { EXPECTED_SENDABLE, failClosed } from "./paths";
+import { failClosed } from "./paths";
 
 export type ManifestRow = {
   id: string;
@@ -111,9 +111,9 @@ export function loadManifest(csvText: string): ManifestRow[] {
 
 export function sendableRows(all: ManifestRow[]): ManifestRow[] {
   const rows = all.filter(isSendable);
-  if (rows.length !== EXPECTED_SENDABLE) {
+  if (rows.length === 0) {
     throw failClosed(
-      `expected ${EXPECTED_SENDABLE} sendable email rows (channel=email and send_state='CHECK then send'), got ${rows.length}`,
+      "no sendable email rows (channel=email and send_state='CHECK then send')",
     );
   }
   const ids = new Set<string>();

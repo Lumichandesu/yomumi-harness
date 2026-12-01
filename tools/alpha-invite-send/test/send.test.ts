@@ -77,7 +77,51 @@ describe("cli fail-closed", () => {
     assertRedacted(r.stdout, r.stderr);
   });
 
-  test("sendable count not 35", async () => {
+
+  test("--print-sendable-count prints the manifest sendable count", async () => {
+    const wd = await workdir();
+    const r35 = await runCli(baseArgs(wd, ["--print-sendable-count"]));
+    expect(r35.exit).toBe(0);
+    expect(r35.stdout.trim()).toBe("35");
+    const r10 = await runCli(
+      baseArgs(wd, [
+        "--print-sendable-count",
+        "--manifest",
+        join(PACKAGE, "manifest", "send-manifest-10.csv"),
+      ]),
+    );
+    expect(r10.exit).toBe(0);
+    expect(r10.stdout.trim()).toBe("10");
+  });
+
+  test("--send with matching confirm-count works for a 10-row manifest", async () => {
+    const stub = await startStub();
+    const wd = await workdir();
+    try {
+      const r = await runCli(
+        baseArgs(
+          wd,
+          [
+            "--send",
+            "--api-base",
+            stub.base,
+            "--manifest",
+            join(PACKAGE, "manifest", "send-manifest-10.csv"),
+          ],
+          { confirmCount: 10 },
+        ),
+        { BREVO_API_KEY: KEY },
+      );
+      expect(r.exit).toBe(0);
+      expect(r.stdout).toMatch(/sent: 10\s+failed: 0\s+skipped: 0/);
+      expect(stub.requests.length).toBe(10);
+      assertRedacted(r.stdout, r.stderr);
+    } finally {
+      stub.stop();
+    }
+  });
+
+  test("confirm-count that does not match sendable count fails closed", async () => {
     const wd = await workdir();
     const r = await runCli(
       baseArgs(wd, [
@@ -90,7 +134,7 @@ describe("cli fail-closed", () => {
       { BREVO_API_KEY: KEY },
     );
     expect(r.exit).toBe(1);
-    expect(r.stderr).toMatch(/expected 35 sendable/);
+    expect(r.stderr).toMatch(/does not match sendable count 34/);
   });
 
   test("leftover placeholder", async () => {
@@ -153,7 +197,7 @@ describe("cli fail-closed", () => {
 
   test("--send without --confirm-count", async () => {
     const wd = await workdir();
-    const r = await runCli(baseArgs(wd, ["--send"]), { BREVO_API_KEY: KEY });
+    const r = await runCli(baseArgs(wd, ["--send"], { confirmCount: null }), { BREVO_API_KEY: KEY });
     expect(r.exit).toBe(1);
     expect(r.stderr).toMatch(/--confirm-count/);
   });
@@ -162,7 +206,7 @@ describe("cli fail-closed", () => {
     const wd = await workdir();
     const r = await runCli(baseArgs(wd, ["--send", "--confirm-count", "34"]), { BREVO_API_KEY: KEY });
     expect(r.exit).toBe(1);
-    expect(r.stderr).toMatch(/bad --confirm-count/);
+    expect(r.stderr).toMatch(/does not match sendable count 35|bad --confirm-count/);
   });
 
   test("QA hash mismatch fails closed", async () => {

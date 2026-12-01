@@ -4,7 +4,6 @@ export const DEFAULT_CODES_FILE =
 
 export const DEFAULT_FROM = "official@yomumi.moe";
 export const DEFAULT_REPLY_TO = "support-drafter@yomumi.moe";
-export const EXPECTED_SENDABLE = 35;
 export const DEFAULT_THROTTLE_MS = 4000;
 export const CODES_BASENAME = "Yomumi Alpha Codes.md";
 

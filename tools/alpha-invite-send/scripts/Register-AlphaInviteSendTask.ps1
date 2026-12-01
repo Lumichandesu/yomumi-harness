@@ -13,7 +13,16 @@
 #     -PackageDir 'D:\Projects\...' `
 #     -AssignmentFile 'D:\Projects\.tmp\alpha-invite-assignment.json' `
 #     -IdempotencyFile 'D:\Projects\.tmp\alpha-invite-idempotency.jsonl' `
-#     -QaHashes 'D:\Projects\yomumi-harness\tools\alpha-invite-send\hashes\qa-v5-pdf-sha256.txt'
+#     -QaHashes 'D:\Projects\yomumi-harness\tools\alpha-invite-send\hashes\qa-v5-pdf-sha256.txt' `
+#     -ConfirmCount <n>
+#
+# Compute <n> from the manifest first (do not hard-code a list size):
+#   powershell -File scripts\run-real-send.ps1 -PrintSendableCount `
+#     -ToolDir <TOOL> -PackageDir <PACKAGE> -Manifest <csv> `
+#     -CodesFile <CODES> -AssignmentFile <A> -IdempotencyFile <I> `
+#     -QaHashes <HASHES> -BunExe <BUN>
+# Do not run this registration script unless you intend to change the task. The current
+# Disabled registration must stay as-is until a later, explicit re-registration.
 
 [CmdletBinding()]
 param(
@@ -26,12 +35,14 @@ param(
   [string]$TaskName = 'Yomumi-Alpha-Invite-Send-2026-12-03',
   [string]$Manifest = '',
   [string]$BunExe = '',
-  [int]$ThrottleMs = 4000
+  [int]$ThrottleMs = 4000,
+  [Parameter(Mandatory = $true)][int]$ConfirmCount
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+if ($ConfirmCount -lt 1) { throw 'ConfirmCount must be a positive integer equal to the manifest sendable count' }
 if (-not $Manifest) { $Manifest = Join-Path $PackageDir 'manifest\send-manifest.csv' }
 if (-not $BunExe) { $BunExe = Join-Path $env:USERPROFILE '.bun\bin\bun.exe' }
 
@@ -61,7 +72,8 @@ $argList = @(
   '-IdempotencyFile', $IdempotencyFile,
   '-QaHashes', $QaHashes,
   '-BunExe', $BunExe,
-  '-ThrottleMs', "$ThrottleMs"
+  '-ThrottleMs', "$ThrottleMs",
+  '-ConfirmCount', "$ConfirmCount"
 )
 
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ($argList -join ' ') -WorkingDirectory $ToolDir

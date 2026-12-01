@@ -1,5 +1,6 @@
-import { DEFAULT_CODES_FILE, DEFAULT_FROM, DEFAULT_REPLY_TO, DEFAULT_THROTTLE_MS, EXPECTED_SENDABLE, failClosed, isLocalhostBase } from "./paths";
+import { DEFAULT_CODES_FILE, DEFAULT_FROM, DEFAULT_REPLY_TO, DEFAULT_THROTTLE_MS, failClosed, isLocalhostBase } from "./paths";
 import { loadApiKey, runSend, type SendArgs } from "./send";
+import { loadManifest, sendableRows } from "./manifest";
 
 function arg(args: string[], name: string): string | undefined {
   let found: string | undefined;
@@ -16,9 +17,14 @@ function flag(args: string[], name: string): boolean {
   return args.includes(name);
 }
 
-export function parseCli(argv: string[], env: NodeJS.ProcessEnv): { help?: boolean; args?: SendArgs; keyFile?: string } {
+export function parseCli(argv: string[], env: NodeJS.ProcessEnv): { help?: boolean; args?: SendArgs; keyFile?: string; printSendableCount?: boolean; manifestPath?: string } {
   const a = argv.slice(2);
   if (flag(a, "--help") || flag(a, "-h")) return { help: true };
+  if (flag(a, "--print-sendable-count")) {
+    const manifestPath = arg(a, "--manifest");
+    if (!manifestPath) throw failClosed("--print-sendable-count requires --manifest");
+    return { printSendableCount: true, manifestPath };
+  }
   const dry = flag(a, "--dry-run");
   const send = flag(a, "--send");
   if (dry === send) throw failClosed("specify exactly one of --dry-run or --send");
@@ -33,10 +39,8 @@ export function parseCli(argv: string[], env: NodeJS.ProcessEnv): { help?: boole
     if (!/^\d+$/.test(confirmRaw)) throw failClosed("bad --confirm-count");
     confirmCount = Number(confirmRaw);
   }
-  if (send) {
-    if (confirmCount == null) throw failClosed("--send requires --confirm-count 35");
-    if (confirmCount !== EXPECTED_SENDABLE) throw failClosed("bad --confirm-count");
-  }
+  if (confirmCount == null) throw failClosed("--send and --dry-run require --confirm-count, which must equal the manifest sendable count");
+  if (confirmCount < 1) throw failClosed("bad --confirm-count");
   const manifestPath = arg(a, "--manifest");
   const packageDir = arg(a, "--package-dir");
   const assignmentFile = arg(a, "--assignment-file");
@@ -75,12 +79,15 @@ export function usage(): string {
   return `Alpha invite send (local only). Never writes the codes file.
 
 Usage:
-  bun run src/cli.ts --dry-run --test-to <addr> [options]
-  bun run src/cli.ts --send --confirm-count ${EXPECTED_SENDABLE} [options]
+  bun run src/cli.ts --print-sendable-count --manifest <csv>
+  bun run src/cli.ts --dry-run --test-to <addr> --confirm-count <n> [options]
+  bun run src/cli.ts --send --confirm-count <n> --live-api [options]
 
-Required: --manifest --package-dir --assignment-file --idempotency-file --qa-hashes
+--print-sendable-count prints the sendable row count and exits.
+Required for send/dry-run: --manifest --package-dir --assignment-file --idempotency-file --qa-hashes --confirm-count
 Codes: --codes-file (default: LumiPC Alpha Codes path)  Key: BREVO_API_KEY or --brevo-key-file
-Dry-run validates all 35 and sends ONE rendered sample to --test-to only.
+--confirm-count must exactly equal the manifest sendable count (fail closed). There is no hard-coded list size.
+Dry-run validates every sendable render and sends ONE rendered sample to --test-to only.
 A real send requires --live-api (no --api-base). Tests and stubs use --api-base on localhost only.
 Dry-run does not write the send idempotency ledger.
 `;
@@ -91,6 +98,13 @@ async function main() {
     const parsed = parseCli(process.argv, process.env);
     if (parsed.help) {
       console.log(usage());
+      process.exit(0);
+    }
+    if (parsed.printSendableCount) {
+      const path = parsed.manifestPath!;
+      if (!(await Bun.file(path).exists())) throw failClosed("missing manifest file");
+      const csv = await Bun.file(path).text();
+      console.log(String(sendableRows(loadManifest(csv)).length));
       process.exit(0);
     }
     const args = parsed.args!;

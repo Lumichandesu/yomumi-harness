@@ -33,9 +33,9 @@ export async function verifyAttachments(
     const expectedSums = sums.get(name);
     const expectedQa = qa.get(name);
     if (!expectedSums) throw failClosed(`attachment missing from SHA256SUMS: ${name}`);
-    if (!expectedQa) throw failClosed(`attachment missing from QA v5 hashes: ${name}`);
+    if (!expectedQa) throw failClosed(`attachment missing from QA hashes: ${name}`);
     if (expectedSums !== expectedQa) {
-      throw failClosed(`SHA256SUMS and QA v5 hashes disagree for ${name}`);
+      throw failClosed(`SHA256SUMS and QA hashes disagree for ${name}`);
     }
     const path = join(packageDir, "pdf", name);
     const file = Bun.file(path);

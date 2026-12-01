@@ -1,8 +1,13 @@
 # Real-send wrapper for the scheduled task. Does not print the key or any invite code.
 # Reads BREVO_API_KEY from the process environment, or from the file path in BREVO_API_KEY_FILE
 # (set by Product Marketer). This script never searches for a key.
+#
+# -ConfirmCount is required for a real send and is passed through to --confirm-count.
+# It must exactly equal the manifest sendable count (channel=email and send_state='CHECK then send').
+# Compute that count first with -PrintSendableCount (or: bun run src/cli.ts --print-sendable-count --manifest <csv>).
+# Do not hard-code a list size. This script does not re-register or enable the scheduled task.
 
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName = 'Send')]
 param(
   [Parameter(Mandatory = $true)][string]$ToolDir,
   [Parameter(Mandatory = $true)][string]$PackageDir,
@@ -12,11 +17,24 @@ param(
   [Parameter(Mandatory = $true)][string]$IdempotencyFile,
   [Parameter(Mandatory = $true)][string]$QaHashes,
   [Parameter(Mandatory = $true)][string]$BunExe,
-  [int]$ThrottleMs = 4000
+  [int]$ThrottleMs = 4000,
+  [Parameter(ParameterSetName = 'Send', Mandatory = $true)][int]$ConfirmCount,
+  [Parameter(ParameterSetName = 'Print')][switch]$PrintSendableCount
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+Set-Location -LiteralPath $ToolDir
+
+if ($PrintSendableCount) {
+  & $BunExe --no-env-file run (Join-Path $ToolDir 'src\cli.ts') --print-sendable-count --manifest $Manifest
+  exit $LASTEXITCODE
+}
+
+if ($ConfirmCount -lt 1) {
+  throw 'ConfirmCount must be a positive integer equal to the manifest sendable count'
+}
 
 $keyFile = $env:BREVO_API_KEY_FILE
 $hasEnvKey = -not [string]::IsNullOrWhiteSpace($env:BREVO_API_KEY)
@@ -26,7 +44,7 @@ if (-not $hasEnvKey -and [string]::IsNullOrWhiteSpace($keyFile)) {
 
 $sendArgs = @(
   '--no-env-file', 'run', (Join-Path $ToolDir 'src\cli.ts'),
-  '--send', '--confirm-count', '35', '--live-api',
+  '--send', '--confirm-count', "$ConfirmCount", '--live-api',
   '--manifest', $Manifest,
   '--package-dir', $PackageDir,
   '--codes-file', $CodesFile,
@@ -39,6 +57,5 @@ if (-not $hasEnvKey) {
   $sendArgs += @('--brevo-key-file', $keyFile)
 }
 
-Set-Location -LiteralPath $ToolDir
 & $BunExe @sendArgs
 exit $LASTEXITCODE

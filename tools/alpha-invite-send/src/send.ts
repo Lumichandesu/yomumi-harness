@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { EXPECTED_SENDABLE, DEFAULT_FROM, DEFAULT_REPLY_TO, DEFAULT_THROTTLE_MS, failClosed } from "./paths";
+import { DEFAULT_FROM, DEFAULT_REPLY_TO, DEFAULT_THROTTLE_MS, failClosed } from "./paths";
 import { loadManifest, sendableRows, type ManifestRow } from "./manifest";
 import { parseDraftPointer, resolveDraftPath, extractSection, sectionToBody, renderText, toHtml } from "./drafts";
 import { parseSums, verifyAttachments, readAttachmentBase64 } from "./attachments";
@@ -67,7 +67,7 @@ export async function prepare(args: SendArgs): Promise<{
 
   const sumsPath = args.sha256sumsPath ?? join(args.packageDir, "pdf", "SHA256SUMS.txt");
   const sums = parseSums(await readRequired(sumsPath, "SHA256SUMS"));
-  const qa = parseSums(await readRequired(args.qaHashesPath, "QA v5 hashes file"));
+  const qa = parseSums(await readRequired(args.qaHashesPath, "QA hashes file"));
   const allFiles = rows.flatMap((r) => r.attachments);
   await verifyAttachments(args.packageDir, allFiles, sums, qa);
 
@@ -127,6 +127,11 @@ export async function runSend(args: SendArgs): Promise<Counts> {
     // allow override but default is official@
   }
   const { rendered } = await prepare(args);
+  if (args.confirmCount !== rendered.length) {
+    throw failClosed(
+      `--confirm-count ${args.confirmCount} does not match sendable count ${rendered.length}`,
+    );
+  }
   const counts: Counts = { sent: 0, failed: 0, skipped: 0 };
   const log = await loadIdempotency(args.idempotencyFile);
 
@@ -147,12 +152,6 @@ export async function runSend(args: SendArgs): Promise<Counts> {
     // Dry-run must never write the send idempotency ledger.
     printCounts(counts);
     return counts;
-  }
-
-  if (args.confirmCount !== EXPECTED_SENDABLE) {
-    throw failClosed(
-      `--confirm-count must equal ${EXPECTED_SENDABLE} and the manifest sendable count`,
-    );
   }
 
   for (let i = 0; i < rendered.length; i++) {
