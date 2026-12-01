@@ -83,7 +83,7 @@ export async function workdir(): Promise<{ dir: string; assignment: string; idem
 export function baseArgs(
   wd: { assignment: string; idem: string },
   extra: string[] = [],
-  opts?: { apiBase?: string | null },
+  opts?: { apiBase?: string | null; confirmCount?: number | null; wave?: string; maxPerRun?: number },
 ): string[] {
   const bunBin = process.execPath;
   const args = [
@@ -108,6 +108,11 @@ export function baseArgs(
   if (opts?.apiBase !== null) {
     args.push("--api-base", opts?.apiBase ?? DEFAULT_TEST_API_BASE);
   }
+  if (opts?.confirmCount !== null) {
+    args.push("--confirm-count", String(opts?.confirmCount ?? 35));
+  }
+  if (opts?.wave) args.push("--wave", opts.wave);
+  if (opts?.maxPerRun != null) args.push("--max-per-run", String(opts.maxPerRun));
   args.push(...extra);
   return args;
 }
