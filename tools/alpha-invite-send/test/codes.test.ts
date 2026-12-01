@@ -63,3 +63,21 @@ describe("probe mask", () => {
     expect(maskCode("FAKE-INVITE-0001-TESTCODE")).toBe("XXXX-XXXXXX-####-XXXXXXXX");
   });
 });
+
+describe("vault-shaped table", () => {
+  test("parses active/revoked 20-char punctuation codes and label ids", () => {
+    const md = readFileSync(join(FIXTURES, "codes-vault-shape.md"), "utf8");
+    const r = parser.parse(md);
+    expect(r.unused.length).toBe(35);
+    expect(r.used.length).toBe(0);
+    expect(r.entries.length).toBe(35);
+    expect(r.entries[0]?.id).toBe("EN-01");
+    expect(r.entries[0]?.status).toBe("unused");
+    expect(r.entries[0]?.value.length).toBe(20);
+    expect(r.entries[0]?.value).toContain("*");
+    const out = formatProbe(r, "codes-vault-shape.md");
+    for (const e of r.entries) {
+      expect(out.includes(e.value)).toBe(false);
+    }
+  });
+});

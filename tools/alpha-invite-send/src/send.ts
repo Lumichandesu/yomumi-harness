@@ -73,7 +73,7 @@ export async function prepare(args: SendArgs): Promise<{
   const md = await readCodesFile(args.codesFile);
   const parser = args.parser ?? new MarkdownCodesParser();
   const parsed = parser.parse(md);
-  const assignments = assignCodes(rows, parsed.unused);
+  const assignments = assignCodes(rows, parsed.unused, parsed.entries ?? []);
   await writeAssignmentFile(args.assignmentFile, args.codesFile, assignments);
   info(`assignment file: ${args.assignmentFile} (${assignments.length})`);
 

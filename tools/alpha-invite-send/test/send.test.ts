@@ -277,11 +277,36 @@ describe("dry-run and send against local stub", () => {
       stub.stop();
     }
   });
+
+  test("label-matched vault-shaped codes send to the 35 list addresses", async () => {
+    const stub = await startStub();
+    const wd = await workdir();
+    try {
+      const r = await runCli(
+        baseArgs(wd, [
+          "--send",
+          "--confirm-count",
+          "35",
+          "--api-base",
+          stub.base,
+          "--codes-file",
+          join(FIXTURES, "codes-vault-shape.md"),
+        ]),
+        { BREVO_API_KEY: KEY },
+      );
+      expect(r.exit).toBe(0);
+      expect(r.stdout).toMatch(/sent: 35\s+failed: 0\s+skipped: 0/);
+      expect(stub.requests.length).toBe(35);
+      assertRedacted(r.stdout, r.stderr);
+    } finally {
+      stub.stop();
+    }
+  });
 });
 
 describe("probe cli on fake file only", () => {
   test("prints masked structure and counts", async () => {
-    const r = await runCli(["bun", "run", join(import.meta.dir, "../src/probe-cli.ts"), "--codes-file", CODES]);
+    const r = await runCli([process.execPath, "run", join(import.meta.dir, "../src/probe-cli.ts"), "--codes-file", CODES]);
     expect(r.exit).toBe(0);
     expect(r.stdout).toContain("total: 45");
     expect(r.stdout).toContain("unused: 40");

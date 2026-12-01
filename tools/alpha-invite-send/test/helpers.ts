@@ -67,8 +67,9 @@ export async function workdir(): Promise<{ dir: string; assignment: string; idem
 }
 
 export function baseArgs(wd: { assignment: string; idem: string }, extra: string[] = []): string[] {
+  const bunBin = process.execPath;
   return [
-    "bun",
+    bunBin,
     "run",
     join(import.meta.dir, "../src/cli.ts"),
     "--manifest",

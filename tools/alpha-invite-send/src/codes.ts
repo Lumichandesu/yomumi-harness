@@ -12,11 +12,18 @@ export type SectionSummary = {
   masked: string[];
 };
 
+export type CodeEntry = {
+  id?: string;
+  status: CodeStatus;
+  value: string;
+};
+
 export type ParseResult = {
   unused: string[];
   used: string[];
   sections: SectionSummary[];
   total: number;
+  entries: CodeEntry[];
 };
 
 export interface CodesParser {
@@ -29,6 +36,8 @@ const URL = /^https?:\/\//i;
 
 function isCodeLike(token: string): boolean {
   if (EMAIL.test(token) || URL.test(token)) return false;
+  // ISO timestamps / dates in prose are not codes.
+  if (/^\d{4}-\d{2}-\d{2}(?:[T ]|$)/i.test(token)) return false;
   const alnum = token.replace(/[^A-Za-z0-9]/g, "");
   if (alnum.length < 8) return false;
   if (alnum.length >= 16) return true;
@@ -46,8 +55,8 @@ type Marker = CodeStatus | "none";
 
 function headingMarker(heading: string): Marker {
   const h = heading.toLowerCase();
-  const used = /\bused\b|\bissued\b|\bspent\b|\bassigned\b|\btaken\b/.test(h);
-  const unused = /\bunused\b|\bavailable\b|\bfree\b|\bunissued\b|\bremaining\b/.test(h);
+  const used = /\bused\b|\bissued\b|\bspent\b|\bassigned\b|\btaken\b|\brevoked\b|\bexpired\b/.test(h);
+  const unused = /\bunused\b|\bavailable\b|\bfree\b|\bunissued\b|\bremaining\b|\bactive\b/.test(h);
   if (used && unused) return "none";
   if (used) return "used";
   if (unused) return "unused";
@@ -62,15 +71,15 @@ function lineMarker(line: string): Marker {
     return "used";
   }
   if (/\[[ ]\]/.test(line)) return "unused";
-  const unused = /\bunused\b|\bavailable\b|\bfree\b|\bunissued\b/.test(l);
-  const used = /\bused\b|\bissued\b|\bspent\b|\bassigned\b/.test(l);
+  const unused = /\bunused\b|\bavailable\b|\bfree\b|\bunissued\b|\bremaining\b|\bactive\b/.test(l);
+  const used = /\bused\b|\bissued\b|\bspent\b|\bassigned\b|\btaken\b|\brevoked\b|\bexpired\b/.test(l);
   if (used && unused) return "none";
   if (used) return "used";
   if (unused) return "unused";
   return "none";
 }
 
-type Item = { value: string; status: Marker; layout: Layout };
+type Item = { value: string; status: Marker; layout: Layout; id?: string };
 
 function parseTable(block: string, sectionMarker: Marker): Item[] {
   const lines = block.split(/\r?\n/).filter((l) => l.trim().startsWith("|"));
@@ -97,19 +106,25 @@ function parseTable(block: string, sectionMarker: Marker): Item[] {
     }
     return items;
   }
+  const labelIdx = header.findIndex((c) => /^(label|id|name)$/i.test(c));
   const items: Item[] = [];
   for (const line of lines.slice(2)) {
     const cells = splitRow(line);
     if (cells.every((c) => !c.trim())) continue;
-    const raw = cells[codeIdx] ?? "";
-    const codes = tokensIn(raw);
-    if (codes.length !== 1) {
-      throw failClosed("ambiguous table row: expected exactly one code in the code column");
-    }
+    let raw = (cells[codeIdx] ?? "").trim().replace(/^`+|`+$/g, "");
     let status = sectionMarker;
     if (statusIdx >= 0) status = mergeMarker(status, lineMarker(cells[statusIdx] ?? ""));
     status = mergeMarker(status, lineMarker(line));
-    items.push({ value: codes[0]!, status, layout: "table" });
+    const label = labelIdx >= 0 ? (cells[labelIdx] ?? "").trim() : "";
+    const id = label ? label.split(/\s+/)[0] : undefined;
+    if (!raw) {
+      if (status === "unused") throw failClosed("empty code on an available row");
+      continue;
+    }
+    if (/\s/.test(raw)) throw failClosed("ambiguous table code cell: whitespace");
+    if (/^https?:\/\//i.test(raw)) throw failClosed("code cell looks like a URL");
+    if (raw.length < 8 || raw.length > 256) throw failClosed("code cell has an unexpected length");
+    items.push({ value: raw, status, layout: "table", id });
   }
   return items;
 }
@@ -216,6 +231,7 @@ export class MarkdownCodesParser implements CodesParser {
     const used: string[] = [];
     const seen = new Map<string, CodeStatus>();
     const sections: SectionSummary[] = [];
+    const entries: CodeEntry[] = [];
 
     for (const sec of splitSections(markdown)) {
       const sectionMarker = headingMarker(sec.heading);
@@ -269,6 +285,7 @@ export class MarkdownCodesParser implements CodesParser {
           used.push(item.value);
           d++;
         }
+        entries.push({ id: item.id, status: item.status, value: item.value });
         masked.push(maskCode(item.value));
       }
 
@@ -290,7 +307,7 @@ export class MarkdownCodesParser implements CodesParser {
       throw failClosed("no codes found in codes file");
     }
 
-    return { unused, used, sections, total: unused.length + used.length };
+    return { unused, used, sections, total: unused.length + used.length, entries };
   }
 }
 

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 /** Structure-preserving mask: letters -> X, digits -> #, separators kept. */
 export function maskCode(value: string): string {
-  return value.replace(/[A-Za-z]/g, "X").replace(/[0-9]/g, "#");
+  return value.replace(/\p{L}/gu, "X").replace(/\p{N}/gu, "#");
 }
 
 export function recipientHash(email: string, code: string): string {
