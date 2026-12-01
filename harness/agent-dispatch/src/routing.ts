@@ -15,7 +15,27 @@ export interface Classification {
   kind: Kind;
   weight: Weight;
   reason: string;
+  /** Security work: local loopback models only, never a cloud agent (owner rule 2026-12-01). */
+  security?: boolean;
 }
+
+/**
+ * Owner rule 2026-12-01: Yomumi security work goes to offline local weights on a loopback address only.
+ * Primary: Inkling 2 Mini (llama-server, Pi Harness / Yomumi-Model-Runner). Fallback: gemma-4-12b-it in LM Studio.
+ * No cloud agent and no cloud fallback; if neither local model is up, the task stops and is reported.
+ */
+export const SECURITY_RE = /\b(security|secrets?|credentials?|gitleaks|csp|edge[- ]signature|hmac|hkdf|auth(entication|orization)?|sessions?|mfa|totp|passkeys?|vulnerab\w*|exploits?|cve-\d+|leak(ed|s)?)\b/i;
+export const LOCAL_SECURITY_MODELS: readonly { id: string; runtime: string; url: string }[] = [
+  { id: 'inkling-2-mini', runtime: 'llama-server (Pi Harness)', url: process.env.INKLING_LOCAL_URL || 'http://127.0.0.1:19571/v1/chat/completions' },
+  { id: 'gemma-4-12b-it', runtime: 'LM Studio', url: process.env.LMSTUDIO_LOCAL_URL || 'http://127.0.0.1:14320/v1/chat/completions' },
+];
+export function isLoopbackUrl(url: string): boolean {
+  try { return ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(new URL(url).hostname); } catch { return false; }
+}
+export function isSecurityTask(prompt: string): boolean {
+  return SECURITY_RE.test(prompt);
+}
+export const LOCAL_ONLY_REASON = `security work is local-only: use ${LOCAL_SECURITY_MODELS.map((m) => `${m.id} (${m.url})`).join(', then ')}; no cloud agent or cloud fallback`;
 
 export const ALIASES: Record<string, Candidate> = {
   claude: { agent: 'claude', model: null },
@@ -55,6 +75,11 @@ const HEAVY_RE = /\b(implement|build|refactor|architecture|design|security|auth(
  * The planner (the calling Claude session) should pass weight/kind; the heuristic is only a fallback.
  */
 export function classify(prompt: string, mode: Mode, hint: { kind?: Kind | ''; weight?: Weight | '' } = {}): Classification {
+  const base = classifyBase(prompt, mode, hint);
+  return isSecurityTask(prompt) ? { ...base, security: true, reason: `${base.reason}; security: local models only` } : base;
+}
+
+function classifyBase(prompt: string, mode: Mode, hint: { kind?: Kind | ''; weight?: Weight | '' } = {}): Classification {
   if (hint.kind && KINDS.includes(hint.kind)) {
     const kind = hint.kind === 'search' && mode !== 'read-only' ? 'easy' : hint.kind;
     return { kind, weight: weightOf(kind), reason: kind === hint.kind ? 'given by planner' : 'search tasks are read-only; write work treated as easy' };
@@ -85,6 +110,8 @@ export interface RouteRequest {
   urgent?: boolean;
   failover?: boolean;
   claudeWeeklyPercent?: number | null;
+  /** Security work: no cloud agent may be chosen (local models only). */
+  security?: boolean;
   /** Candidate keys already tried for this task (failover). */
   exclude?: Set<string>;
   /** Agent keys of ancestor tasks (hand-off chain). Routing there would be a cycle. */
@@ -114,6 +141,10 @@ export function validateTargetModel(to: string, model?: string | null): void {
 export function route(req: RouteRequest, statuses: AgentStatus[], cfg: Config): RouteResult {
   const target = parseTarget(req.to);
   validateTargetModel(req.to, req.model);
+  if (req.security) {
+    const names = target === 'auto' ? cfg.chains[req.kind] : [target.agent, ...cfg.chains[req.kind].filter((a) => a !== target.agent)];
+    return { chosen: null, fallbacks: [], skipped: names.map((a) => ({ agent: a, reason: LOCAL_ONLY_REASON })), reason: LOCAL_ONLY_REASON };
+  }
   const byId = new Map(statuses.map((s) => [s.id, s]));
   const skipped: RouteResult['skipped'] = [];
   const ordered: Candidate[] = [];

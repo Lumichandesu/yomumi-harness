@@ -37,7 +37,7 @@ The first open, allowed agent in the chain wins; the rest become the failover or
 | easy | Antigravity → Claude → Hermes → Codex → Cursor | Sonnet |
 | short | Claude → Codex → Antigravity → Cursor → Hermes | Sonnet |
 | hard | Claude → Codex → Antigravity → Cursor → Hermes | Opus |
-| security | Local model on loopback (LM Studio or Ollama) → stop and report; no cloud fallback | none (local weights) |
+| security | Inkling 2 Mini (llama-server, Pi Harness, 127.0.0.1) → gemma-4-12b-it (LM Studio, 127.0.0.1) → stop and report; no cloud fallback | none (local weights) |
 
 Antigravity gets a configured Gemini model per kind: a lighter one for search and easy work, a stronger one for short and hard work. Codex and Cursor use their CLI's default model, because the owner chose to let Codex pick its own model per task. Hermes always picks its own free model.
 
@@ -46,7 +46,7 @@ Antigravity gets a configured Gemini model per kind: a lighter one for search an
 The routing table encodes a role list the owner wrote for every agent:
 
 - **Claude Opus**: hard work that is long to write or long to think through: calculation, large implementations, design, money, final review.
-- **Local model (security)**: code generation for Yomumi security work runs only on offline local weights served on a loopback address (`127.0.0.1`, `localhost`, `[::1]`). No Yomumi code or data goes to an internet model, and never to a Chinese-hosted API (DeepSeek, Qwen, GLM, Kimi and similar). If no usable local model is up, the task stops and is reported; it does not fall back to a cloud agent. The calling agent reviews and verifies every local output before committing. (Owner rule, 2026-12-01.)
+- **Local model (security)**: code generation for Yomumi security work runs only on offline local weights served on a loopback address (`127.0.0.1`, `localhost`, `[::1]`): Inkling 2 Mini primary, gemma-4-12b-it fallback. The dispatcher enforces this in code (`SECURITY_RE` in `routing.ts` returns no cloud agent) and `freellm` sends security text only to the local providers. How to run them: [Local models how-to](local-models-howto.md). No Yomumi code or data goes to an internet model, and never to a Chinese-hosted API (DeepSeek, Qwen, GLM, Kimi and similar). If no usable local model is up, the task stops and is reported; it does not fall back to a cloud agent. The calling agent reviews and verifies every local output before committing. (Owner rule, 2026-12-01.)
 - **Claude Sonnet**: hard but short work.
 - **Claude Haiku**: pure searching and lookups. Never code, design or review.
 - **Gemini (Antigravity)**: searching and very easy tasks, reviewed before merge.

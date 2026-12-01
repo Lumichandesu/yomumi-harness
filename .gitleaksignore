@@ -1,0 +1,5 @@
+# False positive (triaged 2026-12-01): synthetic GitHub-token-shaped fixture in the secret-stripping test,
+# assembled at runtime from parts; the body is two contiguous alphabet runs, not a credential.
+8451902b9516ac57f1f4f5c381e2387df71023cc:harness/agent-dispatch/tests/unit.test.ts:generic-api-key:16
+2086d3366bdc1003b8c00f190b70ad2b2d516d1a:harness/agent-dispatch/tests/unit.test.ts:generic-api-key:16
+harness/agent-dispatch/tests/unit.test.ts:generic-api-key:16
