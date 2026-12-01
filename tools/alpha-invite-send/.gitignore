@@ -1,0 +1,10 @@
+node_modules/
+*.assignment.json
+*.assignment.jsonl
+assignment*.json
+idempotency*.jsonl
+.env
+.env.*
+*.log
+evidence-local/
+.DS_Store

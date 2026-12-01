@@ -1,0 +1,82 @@
+# Alpha invite send (local only)
+
+Local Bun + TypeScript tool for the 3 Dec 2026 07:00 Asia/Bangkok Alpha invite email. It is **not** part of yomumi-platform and is **not** deployed. Product Marketer runs the real send. Agents do not.
+
+Built on the box at `/workspace/alpha-invite-send-wt` while LumiPC was unreachable. Intended home: a worktree/branch under `D:\Projects\yomumi-harness\tools\alpha-invite-send\` once LumiPC is back. Task Scheduler registration is pending that move.
+
+## Secret rules
+
+- **Never** open, read, print, log, or write `D:\Projects\Knowledge\Yomumi Alpha Codes.md` except through this tool at runtime. The tool **never writes** that file. Agents must not `stat`, `grep`, or dump it.
+- The default `--codes-file` is that path. Pass a different path in tests.
+- `BREVO_API_KEY` comes from the environment, or from `--brevo-key-file` / `BREVO_API_KEY_FILE` (a path Product Marketer sets). This tool does not search for the key.
+- Logs and stdout show only counts and the assignment-file path + count. The idempotency file stores `sha256(email+code)` and Brevo `messageId` only. Never log a code, the key, or a raw API error body (HTTP status and Brevo `code` only).
+- The assignment file (`--assignment-file`) is the only place codes are written. It is gitignored. Agents do not read it; print only its path and count.
+- Test with fake codes, a fake key, and `@example.com` recipients only. `--api-base` is allowed only for localhost.
+
+## What it sends
+
+- Only rows in `manifest/send-manifest.csv` with `channel=email` and `send_state=CHECK then send`. The file has no `sendable` column. The tool **fails closed** if that filter is not exactly 35.
+- Subject and draft body from each row; `{{NAME}}` from the manifest; `{{INVITE_CODE}}` from one unused code.
+- That row's PDFs, after every attachment matches both `pdf/SHA256SUMS.txt` and the QA v5 hash file (`hashes/qa-v5-pdf-sha256.txt`, copied from the v5 package; PDFs were unchanged in v5).
+- From `official@yomumi.moe`. Reply-To defaults to `support-drafter@yomumi.moe` (see Open questions).
+- Throttle: default 4000 ms between real sends (`--throttle-ms`).
+- Stops on the first Brevo error. No blind retry. Re-runs skip anyone already in the idempotency log.
+
+## Modes
+
+`--dry-run --test-to <addr>` validates all 35 renders, then sends **one** rendered sample (the first row) to that address only. It never sends to a list address in this mode.
+
+`--send --confirm-count 35` is required for a real send. The count must be 35 and must match the manifest.
+
+## Product Marketer: real-send command
+
+From the tool directory, with `BREVO_API_KEY` already in the environment (or `BREVO_API_KEY_FILE` set to a path you choose):
+
+```powershell
+& "$env:USERPROFILE\.bun\bin\bun.exe" --no-env-file run src/cli.ts --send --confirm-count 35 `
+  --manifest "<PACKAGE>\manifest\send-manifest.csv" `
+  --package-dir "<PACKAGE>" `
+  --codes-file "D:\Projects\Knowledge\Yomumi Alpha Codes.md" `
+  --assignment-file "D:\Projects\.tmp\alpha-invite-assignment.json" `
+  --idempotency-file "D:\Projects\.tmp\alpha-invite-idempotency.jsonl" `
+  --qa-hashes "<TOOL>\hashes\qa-v5-pdf-sha256.txt" `
+  --throttle-ms 4000
+```
+
+Use `--brevo-key-file <path>` instead of the env var if you prefer. Do a `--dry-run --test-to <your addr>` first, after the codes probe has been adapted and QA has passed.
+
+## Masked codes probe
+
+```powershell
+bun --no-env-file run src/probe-cli.ts --codes-file "D:\Projects\Knowledge\Yomumi Alpha Codes.md"
+```
+
+Read-only. Prints section headings, layouts, masked codes (letters=`X`, digits=`#`), and used/unused/total counts. It refuses to print if a code escapes the mask. Lumi approved a run on the real file (09:51, via Lumine). **This has not been run yet: LumiPC was offline.** Run it on LumiPC, then adapt the parser if needed, and re-test with fake data only. Do not dry-run with real codes until that is done.
+
+## Task Scheduler (not registered yet)
+
+`scripts/Register-AlphaInviteSendTask.ps1` creates `Yomumi-Alpha-Invite-Send-2026-12-03` for 3 Dec 2026 07:00 Asia/Bangkok (`SE Asia Standard Time`) and **disables** it. It does not embed the key. **Do not enable it** until the CEO's go.
+
+```powershell
+powershell -File scripts\Register-AlphaInviteSendTask.ps1 `
+  -ToolDir '<TOOL>' -PackageDir '<PACKAGE>' `
+  -AssignmentFile 'D:\Projects\.tmp\alpha-invite-assignment.json' `
+  -IdempotencyFile 'D:\Projects\.tmp\alpha-invite-idempotency.jsonl' `
+  -QaHashes '<TOOL>\hashes\qa-v5-pdf-sha256.txt'
+
+# After CEO go:
+Enable-ScheduledTask -TaskName 'Yomumi-Alpha-Invite-Send-2026-12-03'
+```
+
+## Tests
+
+```bash
+bun test
+```
+
+Fake data only, plus a localhost Brevo stub. Covers fail-closed cases, confirm-count, idempotent re-run, stop-on-error, and log redaction.
+
+## Open questions
+
+- The package names `official@yomumi.moe` as the sender and tells recipients to reply to that address; it does not name `support-drafter@yomumi.moe` as Reply-To (it mentions Papa's Gmail as a possible second Reply-To only). Default Reply-To is `support-drafter@yomumi.moe` as specified; override with `--reply-to` if needed.
+- The codes parser understands common markdown (lists, tables, fenced blocks, used/unused markers) and fails closed when a code's status is unclear. It has not yet been adapted to the real file's masked structure.
