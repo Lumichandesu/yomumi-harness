@@ -5,7 +5,8 @@ import { parseDraftPointer, resolveDraftPath, extractSection, sectionToBody, app
 import { parseSums, verifyAttachments, readAttachmentBase64 } from "./attachments";
 import { MarkdownCodesParser, readCodesFile } from "./codes";
 import { assignCodes, assertCodeSupply, loadAssignmentFile, mergeAssignments, writeAssignmentFile, type Assignment } from "./assign";
-import { sendBrevo, type BrevoPayload } from "./brevo";
+import { sendBrevo, type BrevoPayload, type BrevoResult } from "./brevo";
+import { sendSmtp, type SmtpTransport } from "./smtp";
 import { loadIdempotency, appendIdempotency } from "./idempotency";
 import { recipientHash } from "./redaction";
 import { info, printCounts, type Counts } from "./log";
@@ -29,6 +30,8 @@ export type SendArgs = {
   from: string;
   replyTo: string;
   apiKey: string;
+  transport?: "http" | "smtp";
+  smtp?: SmtpTransport;
   parser?: { parse(md: string): { unused: string[]; used: string[]; total: number } };
 };
 
@@ -144,6 +147,14 @@ async function payloadFor(
   };
 }
 
+async function deliver(args: SendArgs, body: BrevoPayload): Promise<BrevoResult> {
+  if (args.transport === "smtp") {
+    if (!args.smtp) throw failClosed("SMTP transport is not configured");
+    return sendSmtp(body, args.smtp);
+  }
+  return sendBrevo(body, args.apiKey, args.apiBase, args.liveApi === true);
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
@@ -168,7 +179,7 @@ export async function runSend(args: SendArgs): Promise<Counts> {
     const item = rendered[0]!;
     const body = await payloadFor(args, item, testTo, "Dry-run test");
     try {
-      await sendBrevo(body, args.apiKey, args.apiBase, args.liveApi === true);
+      await deliver(args, body);
       counts.sent++;
     } catch (e) {
       counts.failed++;
@@ -194,7 +205,7 @@ export async function runSend(args: SendArgs): Promise<Counts> {
       item.row.name,
     );
     try {
-      const res = await sendBrevo(body, args.apiKey, args.apiBase, args.liveApi === true);
+      const res = await deliver(args, body);
       counts.sent++;
       await appendIdempotency(args.idempotencyFile, args.codesFile, log, {
         recipientHash: hash,

@@ -1,6 +1,6 @@
-﻿# Real-send wrapper for the scheduled task. Does not print the key or any invite code.
-# Reads BREVO_API_KEY from the process environment, or from the file path in BREVO_API_KEY_FILE
-# (set by Product Marketer). This script never searches for a key.
+# Real-send wrapper for the scheduled task. Does not print the key or any invite code.
+# Uses Brevo SMTP by default (DPAPI credentials preflight, no values printed). If BREVO_API_KEY or
+# BREVO_API_KEY_FILE is set, uses the HTTP live API instead. This script never searches for or prints a key.
 #
 # -ConfirmCount is required for a real send and is passed through to --confirm-count.
 # It must exactly equal the selected wave's sendable count (channel=email and send_state='CHECK then send').
@@ -43,13 +43,16 @@ if ($ConfirmCount -lt 1) {
 
 $keyFile = $env:BREVO_API_KEY_FILE
 $hasEnvKey = -not [string]::IsNullOrWhiteSpace($env:BREVO_API_KEY)
-if (-not $hasEnvKey -and [string]::IsNullOrWhiteSpace($keyFile)) {
-  throw 'missing BREVO_API_KEY (or BREVO_API_KEY_FILE)'
+$useSmtp = -not $hasEnvKey -and [string]::IsNullOrWhiteSpace($keyFile)
+
+if ($useSmtp) {
+  & $BunExe @('--no-env-file', 'run', (Join-Path $ToolDir 'src\cli.ts'), '--preflight-smtp')
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
 $sendArgs = @(
   '--no-env-file', 'run', (Join-Path $ToolDir 'src\cli.ts'),
-  '--send', '--confirm-count', "$ConfirmCount", '--live-api',
+  '--send', '--confirm-count', "$ConfirmCount",
   '--manifest', $Manifest,
   '--package-dir', $PackageDir,
   '--codes-file', $CodesFile,
@@ -59,8 +62,9 @@ $sendArgs = @(
   '--throttle-ms', "$ThrottleMs",
   '--max-per-run', "$MaxPerRun"
 )
+if ($useSmtp) { $sendArgs += @('--smtp') } else { $sendArgs += @('--live-api') }
 if ($Wave) { $sendArgs += @('--wave', $Wave) }
-if (-not $hasEnvKey) { $sendArgs += @('--brevo-key-file', $keyFile) }
+if (-not $useSmtp -and -not $hasEnvKey) { $sendArgs += @('--brevo-key-file', $keyFile) }
 
 & $BunExe @sendArgs
 exit $LASTEXITCODE

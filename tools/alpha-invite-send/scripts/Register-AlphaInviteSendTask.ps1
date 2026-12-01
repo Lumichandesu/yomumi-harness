@@ -1,6 +1,6 @@
-﻿# Registers an Alpha invite send task as DISABLED.
-# Do not enable this task here. Does not embed, search for, or print BREVO_API_KEY.
-# The action reads the key at runtime from the user environment or BREVO_API_KEY_FILE.
+# Registers an Alpha invite send task as DISABLED.
+# Do not enable this task here. Does not embed, search for, or print keys.
+# The wrapper uses SMTP by default (DPAPI creds preflight) or the HTTP API if BREVO_API_KEY / BREVO_API_KEY_FILE is set.
 # Always pass a wave, a start date/time, a unique task name, and the shared idempotency ledger.
 # Do not run this script unless you intend to add or replace a registration.
 # Existing Disabled registrations must stay as-is until a later, explicit re-registration.
