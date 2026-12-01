@@ -25,3 +25,6 @@ Context is 8192 tokens (prompt + answer). Send a sliced, specific prompt: the fu
 
 ## Verification
 Local output is a draft. The calling agent reviews it and runs the tests before any commit, and logs each call (endpoint, model, tokens, seconds, no prompts or secrets) to the task's evidence folder.
+
+## DeepSeek Harness (non-sensitive only, default deny)
+The DeepSeek Harness app on LumiPC may take **only** drafting, summaries or research on non-Yomumi, public material, and only when the task is explicitly tagged `sensitivity: 'non-sensitive'` with kind `draft`, `summary` or `research`, has no attachments, and passes the local screen in `harness/agent-dispatch/src/external-route.ts` (no code, no Yomumi/vault/repo content, no secrets, no security topic). The route is off unless `DEEPSEEK_HARNESS_URL` is set. Yomumi code, security work, secrets, repo contents and anything from the vault never go there; they stay on Inkling, then gemma.
