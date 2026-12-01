@@ -1,0 +1,7 @@
+0000000000000000000000000000000000000000000000000000000000000000  Yomumi-Alpha-Invite-Letter-Partner-EN.pdf
+4c6be547a3ff6231741a1458b1cc62c1741bbff082abd81eaff7d72f51323a47  Yomumi-Alpha-Invite-Letter-Partner-TH.pdf
+1dbf32667b0d01b7c5fad1e90eed1a90b9e1f6cd7d97b063976aced023067c04  Yomumi-Alpha-Invite-Letter-Creator-EN.pdf
+871c3c3220f0cdced04f5615d5fc5ac659d679ef4b69e45d20a212b2b247e565  Yomumi-Policy-Highlights-EN.pdf
+cdb75296f5890462474cc519e505dc1a078e66ce765080e3f3d51ade4cae9cc1  Yomumi-Policy-Highlights-TH.pdf
+1ec316c56923ea420d5a88332efc160e8baaa94def30ab68452dc334bb3fda55  Yomumi-Partner-Invitation-Deck-EN.pdf
+9d4065538c0590f0771f5291f962c9b06d13763be0ce12816fb9e517c949e0b2  Yomumi-Partner-Invitation-Deck-TH.pdf

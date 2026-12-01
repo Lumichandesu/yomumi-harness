@@ -1,0 +1,10 @@
+{
+  "name": "alpha-invite-send",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "send": "bun run src/cli.ts",
+    "probe": "bun run src/probe-cli.ts",
+    "test": "bun test"
+  }
+}
