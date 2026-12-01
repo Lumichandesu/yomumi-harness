@@ -53,6 +53,16 @@ foreach ($p in @($ToolDir, $PackageDir, $Manifest, $QaHashes, $BunExe)) {
 $wrapper = Join-Path $ToolDir 'scripts\run-real-send.ps1'
 if (-not (Test-Path -LiteralPath $wrapper)) { throw "Wrapper not found: $wrapper" }
 
+# Quote every argument so wave cells and paths with spaces (e.g. Yomumi Alpha Codes.md) survive.
+# Keep in sync with quoteTaskArg in src/task-args.ts.
+function Quote-TaskArg([string]$Value) {
+  if ($null -eq $Value) { $Value = '' }
+  if ($Value -eq '' -or $Value -match '[\s"]') {
+    return '"' + ($Value -replace '"', '\"') + '"'
+  }
+  return $Value
+}
+
 # SE Asia Standard Time is UTC+7 year-round (Bangkok).
 $trigger = New-ScheduledTaskTrigger -Once -At $StartAt
 $trigger.Enabled = $true
@@ -72,7 +82,7 @@ $argList = @(
   '-MaxPerRun', "$MaxPerRun",
   '-ConfirmCount', "$ConfirmCount",
   '-Wave', $Wave
-)
+) | ForEach-Object { Quote-TaskArg $_ }
 
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ($argList -join ' ') -WorkingDirectory $ToolDir
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable

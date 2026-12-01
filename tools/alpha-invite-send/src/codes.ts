@@ -94,6 +94,8 @@ function parseTable(block: string, sectionMarker: Marker): Item[] {
     const items: Item[] = [];
     for (const line of lines.slice(2)) {
       const cells = splitRow(line);
+      if (cells.every((c) => !c.trim())) continue;
+      if (isSeparatorRow(cells) || isHeaderRepeat(cells, header)) continue;
       const codes = cells.flatMap(tokensIn);
       if (codes.length > 1) throw failClosed("ambiguous table row: multiple code-like tokens");
       if (codes.length === 1) {
@@ -111,6 +113,7 @@ function parseTable(block: string, sectionMarker: Marker): Item[] {
   for (const line of lines.slice(2)) {
     const cells = splitRow(line);
     if (cells.every((c) => !c.trim())) continue;
+    if (isSeparatorRow(cells) || isHeaderRepeat(cells, header)) continue;
     let raw = (cells[codeIdx] ?? "").trim().replace(/^`+|`+$/g, "");
     let status = sectionMarker;
     if (statusIdx >= 0) status = mergeMarker(status, lineMarker(cells[statusIdx] ?? ""));
@@ -132,6 +135,53 @@ function parseTable(block: string, sectionMarker: Marker): Item[] {
 function splitRow(line: string): string[] {
   const t = line.trim().replace(/^\|/, "").replace(/\|$/, "");
   return t.split("|").map((c) => c.trim());
+}
+
+const VAULT_HEADER = ["label", "group", "code", "status", "expires"];
+
+function isSeparatorRow(cells: string[]): boolean {
+  return cells.length > 0 && cells.every((c) => /^:?-+:?$/.test(c));
+}
+
+function isVaultHeaderRow(cells: string[]): boolean {
+  if (cells.length !== VAULT_HEADER.length) return false;
+  return VAULT_HEADER.every((h, i) => (cells[i] ?? "").toLowerCase() === h);
+}
+
+function isHeaderRepeat(cells: string[], header: string[]): boolean {
+  if (isVaultHeaderRow(cells)) return true;
+  if (cells.length !== header.length) return false;
+  return cells.every((c, i) => c.toLowerCase() === (header[i] ?? "").toLowerCase());
+}
+
+function resolveDuplicateLabels<T extends { id?: string; status: string }>(items: T[]): T[] {
+  const noId: T[] = [];
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const id = item.id?.trim();
+    if (!id) {
+      noId.push(item);
+      continue;
+    }
+    const key = id.toLowerCase();
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
+  const out = [...noId];
+  for (const group of groups.values()) {
+    const active = group.filter((i) => i.status === "unused");
+    if (active.length > 1) {
+      throw failClosed(`duplicate active label ${group[0]!.id}`);
+    }
+    if (active.length === 1) {
+      out.push(active[0]!);
+      continue;
+    }
+    const used = group.filter((i) => i.status === "used");
+    if (used.length) out.push(used[0]!);
+  }
+  return out;
 }
 
 function mergeMarker(a: Marker, b: Marker): Marker {
@@ -301,6 +351,16 @@ export class MarkdownCodesParser implements CodesParser {
           masked,
         });
       }
+    }
+
+    const resolved = resolveDuplicateLabels(entries);
+    unused.length = 0;
+    used.length = 0;
+    entries.length = 0;
+    for (const e of resolved) {
+      entries.push(e);
+      if (e.status === "unused") unused.push(e.value);
+      else used.push(e.value);
     }
 
     if (unused.length + used.length === 0) {

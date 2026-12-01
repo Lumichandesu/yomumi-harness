@@ -102,7 +102,8 @@ export function applyScopeLine(body: string, lang: string, lines: Map<string, st
 }
 
 export function renderText(template: string, name: string, code: string): string {
-  const out = template.replaceAll("{{NAME}}", name).replaceAll("{{INVITE_CODE}}", code);
+  const out = template.replaceAll("{{NAME}}", () => name).replaceAll("{{INVITE_CODE}}", () => code);
+
   const leftover = out.match(/\{\{[^}]+\}\}/);
   if (leftover) throw failClosed(`leftover placeholder ${leftover[0]}`);
   return out;
