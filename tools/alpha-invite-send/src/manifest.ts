@@ -1,4 +1,5 @@
 import { failClosed } from "./paths";
+import { matchesWave, normalizeEmail, requireWaveFilter } from "./email";
 
 export type ManifestRow = {
   id: string;
@@ -11,6 +12,7 @@ export type ManifestRow = {
   subject: string;
   draft: string;
   send_state: string;
+  wave: string;
 };
 
 export function isSendable(row: { channel: string; send_state: string }): boolean {
@@ -106,18 +108,24 @@ export function loadManifest(csvText: string): ManifestRow[] {
     subject: (r.subject ?? "").trim(),
     draft: (r.draft ?? "").trim(),
     send_state: (r.send_state ?? "").trim(),
+    wave: (r.wave ?? "").trim(),
   }));
 }
 
-export function sendableRows(all: ManifestRow[]): ManifestRow[] {
-  const rows = all.filter(isSendable);
+export function sendableRows(all: ManifestRow[], opts?: { wave?: string }): ManifestRow[] {
+  if (opts?.wave != null) requireWaveFilter(all.map((r) => r.wave), opts.wave);
+  let rows = all.filter(isSendable);
+  if (opts?.wave != null) rows = rows.filter((r) => matchesWave(r.wave, opts.wave!));
   if (rows.length === 0) {
     throw failClosed(
-      "no sendable email rows (channel=email and send_state='CHECK then send')",
+      opts?.wave
+        ? `empty wave ${opts.wave.trim()}`
+        : "no sendable email rows (channel=email and send_state='CHECK then send')",
     );
   }
   const ids = new Set<string>();
   const addrs = new Set<string>();
+  let dupAddrs = 0;
   for (const r of rows) {
     if (!r.id) throw failClosed("sendable row missing id");
     if (!r.name) throw failClosed(`sendable row ${r.id} missing name`);
@@ -129,11 +137,12 @@ export function sendableRows(all: ManifestRow[]): ManifestRow[] {
       throw failClosed(`sendable row ${r.id} has an invalid address`);
     }
     const idKey = r.id.toLowerCase();
-    const addrKey = r.address.toLowerCase();
+    const addrKey = normalizeEmail(r.address);
     if (ids.has(idKey)) throw failClosed("duplicate sendable recipient id");
-    if (addrs.has(addrKey)) throw failClosed("duplicate sendable recipient");
+    if (addrs.has(addrKey)) dupAddrs++;
     ids.add(idKey);
     addrs.add(addrKey);
   }
+  if (dupAddrs) throw failClosed(`duplicate sendable recipients: ${dupAddrs}`);
   return rows;
 }

@@ -1,10 +1,10 @@
-# Real-send wrapper for the scheduled task. Does not print the key or any invite code.
+﻿# Real-send wrapper for the scheduled task. Does not print the key or any invite code.
 # Reads BREVO_API_KEY from the process environment, or from the file path in BREVO_API_KEY_FILE
 # (set by Product Marketer). This script never searches for a key.
 #
 # -ConfirmCount is required for a real send and is passed through to --confirm-count.
-# It must exactly equal the manifest sendable count (channel=email and send_state='CHECK then send').
-# Compute that count first with -PrintSendableCount (or: bun run src/cli.ts --print-sendable-count --manifest <csv>).
+# It must exactly equal the selected wave's sendable count (channel=email and send_state='CHECK then send').
+# Compute that count first with -PrintSendableCount (optionally with -Wave).
 # Do not hard-code a list size. This script does not re-register or enable the scheduled task.
 
 [CmdletBinding(DefaultParameterSetName = 'Send')]
@@ -18,6 +18,8 @@ param(
   [Parameter(Mandatory = $true)][string]$QaHashes,
   [Parameter(Mandatory = $true)][string]$BunExe,
   [int]$ThrottleMs = 4000,
+  [int]$MaxPerRun = 300,
+  [string]$Wave = '',
   [Parameter(ParameterSetName = 'Send', Mandatory = $true)][int]$ConfirmCount,
   [Parameter(ParameterSetName = 'Print')][switch]$PrintSendableCount
 )
@@ -27,13 +29,16 @@ $ErrorActionPreference = 'Stop'
 
 Set-Location -LiteralPath $ToolDir
 
+$printArgs = @('--no-env-file', 'run', (Join-Path $ToolDir 'src\cli.ts'), '--print-sendable-count', '--manifest', $Manifest)
+if ($Wave) { $printArgs += @('--wave', $Wave) }
+
 if ($PrintSendableCount) {
-  & $BunExe --no-env-file run (Join-Path $ToolDir 'src\cli.ts') --print-sendable-count --manifest $Manifest
+  & $BunExe @printArgs
   exit $LASTEXITCODE
 }
 
 if ($ConfirmCount -lt 1) {
-  throw 'ConfirmCount must be a positive integer equal to the manifest sendable count'
+  throw 'ConfirmCount must be a positive integer equal to the selected wave sendable count'
 }
 
 $keyFile = $env:BREVO_API_KEY_FILE
@@ -51,11 +56,11 @@ $sendArgs = @(
   '--assignment-file', $AssignmentFile,
   '--idempotency-file', $IdempotencyFile,
   '--qa-hashes', $QaHashes,
-  '--throttle-ms', "$ThrottleMs"
+  '--throttle-ms', "$ThrottleMs",
+  '--max-per-run', "$MaxPerRun"
 )
-if (-not $hasEnvKey) {
-  $sendArgs += @('--brevo-key-file', $keyFile)
-}
+if ($Wave) { $sendArgs += @('--wave', $Wave) }
+if (-not $hasEnvKey) { $sendArgs += @('--brevo-key-file', $keyFile) }
 
 & $BunExe @sendArgs
 exit $LASTEXITCODE

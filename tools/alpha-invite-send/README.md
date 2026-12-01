@@ -107,3 +107,17 @@ Fake data only, plus a localhost Brevo stub. Covers fail-closed cases, confirm-c
 
 - Reply-To is confirmed as `support-drafter@yomumi.moe`. Sender remains `official@yomumi.moe`.
 - The codes parser understands common markdown (lists, tables, fenced blocks, used/unused markers) and fails closed when a code's status is unclear. After the approved masked probe of the vault file: it is a table with columns label, group, code, status, expires. Status is `active` (available for that label) or `revoked` (no code). Codes are 20 characters and may include punctuation; the whole code cell is used (not tokenized). When a label column is present, codes are matched to the manifest id (the label's first token), not taken from a free pool.
+
+## Waves (v6)
+
+Sendable still means `channel=email` and `send_state=CHECK then send`. A `wave` column, when present, uses exact values such as `W1 2026-12-03 07:00 BKK` and `W2 2026-12-04 07:00 BKK`. `--wave` accepts that exact cell, or the short form `W1` / `W2` / `1` / `2`. `--print-sendable-count --wave W1` prints that wave's count. An unknown or empty wave fails closed. `--confirm-count` must equal the selected wave's sendable count.
+
+`--max-per-run` defaults to 300 (the Brevo free daily cap) and fails closed before sending if the selected set is larger.
+
+Draft pointers may resolve under `packageDir/manifest/` as well as `src/`. A suffix `+ scope line (KO)` (or ES, FR, PT-BR, or any language listed in `email-templates.md`) appends that line after the EN scope paragraph.
+
+Gmail addresses are deduped after lowercase; `gmail.com` / `googlemail.com` dots and +tags are stripped. Duplicates are reported as counts only.
+
+The register script takes a wave, a start date/time, a task name, `--confirm-count`, and the shared idempotency ledger, and always leaves the task Disabled. Do not run it as part of this change.
+
+A prepared, not-run issuance runbook is `scripts/issue-shortfall-runbook.ps1`.

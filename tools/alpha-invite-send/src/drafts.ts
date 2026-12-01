@@ -1,18 +1,33 @@
-import { join, basename } from "node:path";
+import { existsSync } from "node:fs";
+import { basename, join } from "node:path";
 import { failClosed } from "./paths";
 
-export type DraftPointer = { file: string; heading: string };
+export type DraftPointer = { file: string; heading: string; scopeLang?: string };
 
 export function parseDraftPointer(raw: string): DraftPointer {
-  const m = raw.match(/`([^`]+)`\s*->\s*heading\s*`([^`]+)`/i);
+  const m = raw.match(/`([^`]+)`\s*->\s*heading\s*`([^`]+)`(?:\s*\+\s*scope line \(([^)]+)\))?(?:\s+from\s+`([^`]+)`)?/i);
   if (!m) throw failClosed("unrecognized draft pointer format");
-  return { file: m[1]!.trim(), heading: m[2]!.trim() };
+  const scopeLang = m[3]?.trim();
+  return { file: m[1]!.trim(), heading: m[2]!.trim(), scopeLang: scopeLang || undefined };
 }
 
-/** Resolve a vault/box draft path to package-dir/src/<basename>. */
-export function resolveDraftPath(pointerFile: string, packageDir: string): string {
+export function draftPathCandidates(pointerFile: string, packageDir: string): string[] {
+  const norm = pointerFile.replace(/\\/g, "/");
   const base = basename(pointerFile);
-  return join(packageDir, "src", base);
+  const out: string[] = [];
+  const add = (p: string) => { if (!out.includes(p)) out.push(p); };
+  if (/(^|\/)manifest\//i.test(norm)) add(join(packageDir, "manifest", base));
+  if (/(^|\/)src\//i.test(norm)) add(join(packageDir, "src", base));
+  add(join(packageDir, "manifest", base));
+  add(join(packageDir, "src", base));
+  add(join(packageDir, base));
+  return out;
+}
+
+export function resolveDraftPath(pointerFile: string, packageDir: string, exists: (p: string) => boolean = existsSync): string {
+  const candidates = draftPathCandidates(pointerFile, packageDir);
+  for (const p of candidates) if (exists(p)) return p;
+  throw failClosed(`draft file not found: ${basename(pointerFile)}`);
 }
 
 function headingLevel(line: string): number | null {
@@ -47,7 +62,6 @@ export function extractSection(markdown: string, heading: string): string {
   return body.join("\n");
 }
 
-/** Collect fenced code blocks; if none, use the raw section. Strip leading Subject lines. */
 export function sectionToBody(section: string): string {
   const fences = [...section.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].map((m) => m[1] ?? "");
   const parts = fences.length ? fences : [section];
@@ -61,6 +75,30 @@ export function sectionToBody(section: string): string {
     .filter(Boolean)
     .join("\n\n")
     .trim();
+}
+
+export function parseScopeLines(markdown: string): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const line of markdown.split(/\r?\n/)) {
+    const m = line.match(/^\s*-\s*([A-Z]{2}(?:-[A-Z0-9]+)?)\s*:\s*(.+)$/);
+    if (!m) continue;
+    map.set(m[1]!.toUpperCase(), m[2]!.trim());
+  }
+  return map;
+}
+
+const EN_SCOPE_START = "Payments and coin top-ups are not available during the Alpha";
+
+export function applyScopeLine(body: string, lang: string, lines: Map<string, string>): string {
+  const key = lang.trim().toUpperCase();
+  const line = lines.get(key);
+  if (!line) throw failClosed(`scope line not found for language ${key}`);
+  if (body.includes(line)) return body;
+  const idx = body.indexOf(EN_SCOPE_START);
+  if (idx < 0) throw failClosed("EN scope paragraph not found for scope line append");
+  const paraEnd = body.indexOf("\n\n", idx);
+  const end = paraEnd >= 0 ? paraEnd : body.length;
+  return body.slice(0, end) + "\n\n" + line + body.slice(end);
 }
 
 export function renderText(template: string, name: string, code: string): string {

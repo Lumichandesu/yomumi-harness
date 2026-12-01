@@ -1,4 +1,4 @@
-import { DEFAULT_CODES_FILE, DEFAULT_FROM, DEFAULT_REPLY_TO, DEFAULT_THROTTLE_MS, failClosed, isLocalhostBase } from "./paths";
+import { DEFAULT_CODES_FILE, DEFAULT_FROM, DEFAULT_REPLY_TO, DEFAULT_THROTTLE_MS, DEFAULT_MAX_PER_RUN, failClosed, isLocalhostBase } from "./paths";
 import { loadApiKey, runSend, type SendArgs } from "./send";
 import { loadManifest, sendableRows } from "./manifest";
 
@@ -17,13 +17,13 @@ function flag(args: string[], name: string): boolean {
   return args.includes(name);
 }
 
-export function parseCli(argv: string[], env: NodeJS.ProcessEnv): { help?: boolean; args?: SendArgs; keyFile?: string; printSendableCount?: boolean; manifestPath?: string } {
+export function parseCli(argv: string[], env: NodeJS.ProcessEnv): { help?: boolean; args?: SendArgs; keyFile?: string; printSendableCount?: boolean; manifestPath?: string; wave?: string } {
   const a = argv.slice(2);
   if (flag(a, "--help") || flag(a, "-h")) return { help: true };
   if (flag(a, "--print-sendable-count")) {
     const manifestPath = arg(a, "--manifest");
     if (!manifestPath) throw failClosed("--print-sendable-count requires --manifest");
-    return { printSendableCount: true, manifestPath };
+    return { printSendableCount: true, manifestPath, wave: arg(a, "--wave") };
   }
   const dry = flag(a, "--dry-run");
   const send = flag(a, "--send");
@@ -52,12 +52,17 @@ export function parseCli(argv: string[], env: NodeJS.ProcessEnv): { help?: boole
   const throttleRaw = arg(a, "--throttle-ms");
   const throttleMs = throttleRaw != null ? Number(throttleRaw) : DEFAULT_THROTTLE_MS;
   if (!Number.isFinite(throttleMs) || throttleMs < 0) throw failClosed("bad --throttle-ms");
+  const maxRaw = arg(a, "--max-per-run");
+  const maxPerRun = maxRaw != null ? Number(maxRaw) : DEFAULT_MAX_PER_RUN;
+  if (!Number.isFinite(maxPerRun) || maxPerRun < 1) throw failClosed("bad --max-per-run");
   return {
     keyFile: arg(a, "--brevo-key-file"),
     args: {
       mode: dry ? "dry-run" : "send",
       testTo: arg(a, "--test-to"),
       confirmCount,
+      wave: arg(a, "--wave"),
+      maxPerRun,
       manifestPath,
       codesFile: arg(a, "--codes-file") ?? DEFAULT_CODES_FILE,
       packageDir,
@@ -79,11 +84,14 @@ export function usage(): string {
   return `Alpha invite send (local only). Never writes the codes file.
 
 Usage:
-  bun run src/cli.ts --print-sendable-count --manifest <csv>
-  bun run src/cli.ts --dry-run --test-to <addr> --confirm-count <n> [options]
-  bun run src/cli.ts --send --confirm-count <n> --live-api [options]
+  bun run src/cli.ts --print-sendable-count --manifest <csv> [--wave W1|W2|<exact wave cell>]
+  bun run src/cli.ts --dry-run --test-to <addr> --confirm-count <n> [--wave ...] [options]
+  bun run src/cli.ts --send --confirm-count <n> --live-api [--wave ...] [options]
 
---print-sendable-count prints the sendable row count and exits.
+--print-sendable-count prints the sendable row count (optionally for one --wave) and exits.
+--wave accepts the exact manifest cell (e.g. "W1 2026-12-03 07:00 BKK") or the short form W1 / W2 / 1 / 2.
+An unknown or empty wave fails closed. --confirm-count must equal the selected wave's sendable count.
+--max-per-run defaults to 300 (Brevo free daily cap) and fails closed before sending if exceeded.
 Required for send/dry-run: --manifest --package-dir --assignment-file --idempotency-file --qa-hashes --confirm-count
 Codes: --codes-file (default: LumiPC Alpha Codes path)  Key: BREVO_API_KEY or --brevo-key-file
 --confirm-count must exactly equal the manifest sendable count (fail closed). There is no hard-coded list size.
@@ -104,7 +112,7 @@ async function main() {
       const path = parsed.manifestPath!;
       if (!(await Bun.file(path).exists())) throw failClosed("missing manifest file");
       const csv = await Bun.file(path).text();
-      console.log(String(sendableRows(loadManifest(csv)).length));
+      console.log(String(sendableRows(loadManifest(csv), { wave: parsed.wave }).length));
       process.exit(0);
     }
     const args = parsed.args!;

@@ -5,6 +5,7 @@ export const DEFAULT_CODES_FILE =
 export const DEFAULT_FROM = "official@yomumi.moe";
 export const DEFAULT_REPLY_TO = "support-drafter@yomumi.moe";
 export const DEFAULT_THROTTLE_MS = 4000;
+export const DEFAULT_MAX_PER_RUN = 300;
 export const CODES_BASENAME = "Yomumi Alpha Codes.md";
 
 export function isCodesFilePath(p: string): boolean {
