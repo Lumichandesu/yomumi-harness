@@ -1,0 +1,3 @@
+id,name,group,country,language,channel,address,audit,flags,attachments,subject,draft,comparison_ok,send_state,perks,wave
+EN-01,Example EN-01,intl_partner,Test,EN,email,en-01@example.com,CHECK,,Yomumi-Alpha-Invite-Letter-Partner-EN.pdf + Yomumi-Policy-Highlights-EN.pdf + Yomumi-Partner-Invitation-Deck-EN.pdf,Invite for {{NAME}} (EN-01),`manifest/email-templates.md` -> heading `## EN`,optional,CHECK then send,yes,W1 2026-12-03 07:00 BKK
+EN-09,Example EN-09,intl_partner,Test,EN,email,en-09@example.com,CHECK,,Yomumi-Alpha-Invite-Letter-Partner-EN.pdf + Yomumi-Policy-Highlights-EN.pdf + Yomumi-Partner-Invitation-Deck-EN.pdf,Invite for {{NAME}} (EN-09),`manifest/email-templates.md` -> heading `## EN`,optional,HOLD,yes,W3 2026-12-05 07:00 BKK
