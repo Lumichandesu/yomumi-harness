@@ -13,7 +13,7 @@ import { parseHandoffs, summarizeResult } from './handoff';
 import { buildPrompt, type PreambleInput } from './preamble';
 import { redactSecrets } from './redact';
 import { AGENTS, detectAgents, processNameOf, resolveBinary, type AgentStatus, type ResolvedBinary } from './registry';
-import { candidateKey, classify, displayName, findDependencyCycle, parseTarget, route, validateTargetModel, type Classification, type RouteResult } from './routing';
+import { candidateKey, classify, isSecurityTask, displayName, findDependencyCycle, parseTarget, route, validateTargetModel, type Classification, type RouteResult } from './routing';
 import { killTree, runProcess, type RunOutcome, type RunSpec } from './runner';
 import { appendBoardLine, boardLine, findTaskFile, logLine, readTask, renderTask, scanTasks, taskFileName, writeTask, type TaskDoc } from './taskfile';
 import { ID_RE, bangkokTime, isAlive, newId, oneLine, sleep, writeFileAtomic } from './util';
@@ -216,7 +216,7 @@ export class Dispatcher {
     statuses: AgentStatus[],
   ): RouteResult {
     const r = route(
-      { to: spec.to ?? 'auto', model: spec.model, kind: cls.kind, mode: spec.mode, urgent: spec.urgent, failover: spec.failover, claudeWeeklyPercent: spec.claudeWeeklyPercent, ancestors },
+      { to: spec.to ?? 'auto', model: spec.model, kind: cls.kind, mode: spec.mode, urgent: spec.urgent, failover: spec.failover, claudeWeeklyPercent: spec.claudeWeeklyPercent, ancestors, security: cls.security === true },
       statuses,
       this.cfg,
     );
@@ -687,6 +687,7 @@ export class Dispatcher {
           urgent: doc.urgent,
           failover: doc.failover,
           claudeWeeklyPercent: doc.claude_weekly_percent,
+          security: isSecurityTask(String(doc.request ?? '')),
           exclude: tried,
           ancestors,
         },
