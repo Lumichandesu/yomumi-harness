@@ -101,7 +101,19 @@ export function applyScopeLine(body: string, lang: string, lines: Map<string, st
   return body.slice(0, end) + "\n\n" + line + body.slice(end);
 }
 
+const BRACKET_PLACEHOLDER = /\[[^\[\]\r\n]+\]/;
+
+/** Fail closed on leftover [bracketed] placeholders (including [Companies only]) in the template, before code/name substitution. */
+export function assertNoBracketPlaceholders(template: string): void {
+  const m = template.match(BRACKET_PLACEHOLDER);
+  if (!m) return;
+  const token = m[0]!;
+  const shown = token.length <= 60 ? token : `[bracketed placeholder len=${token.length}]`;
+  throw failClosed(`leftover bracketed placeholder ${shown}`);
+}
+
 export function renderText(template: string, name: string, code: string): string {
+  assertNoBracketPlaceholders(template);
   const out = template.replaceAll("{{NAME}}", () => name).replaceAll("{{INVITE_CODE}}", () => code);
 
   const leftover = out.match(/\{\{[^}]+\}\}/);
