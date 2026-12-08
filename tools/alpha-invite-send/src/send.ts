@@ -183,11 +183,11 @@ export async function runSend(args: SendArgs): Promise<Counts> {
       counts.sent++;
     } catch (e) {
       counts.failed++;
-      printCounts(counts);
+      printCounts(counts, { dryRun: true });
       throw e;
     }
     // Dry-run must never write the send idempotency ledger.
-    printCounts(counts);
+    printCounts(counts, { dryRun: true });
     return counts;
   }
 
