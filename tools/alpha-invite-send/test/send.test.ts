@@ -247,7 +247,7 @@ describe("dry-run and send against local stub", () => {
         { BREVO_API_KEY: KEY },
       );
       expect(dry.exit).toBe(0);
-      expect(dry.stdout).toMatch(/sent: 1\s+failed: 0\s+skipped: 0/);
+      expect(dry.stdout).toMatch(/test-sample sent: 1\s+failed: 0\s+skipped: 0/);
       const ledger = existsSync(wd.idem) ? readFileSync(wd.idem, "utf8").trim() : "";
       expect(ledger).toBe("");
       const send = await runCli(
@@ -293,7 +293,7 @@ describe("dry-run and send against local stub", () => {
         { BREVO_API_KEY: KEY },
       );
       expect(r.exit).toBe(0);
-      expect(r.stdout).toMatch(/sent: 1\s+failed: 0\s+skipped: 0/);
+      expect(r.stdout).toMatch(/test-sample sent: 1\s+failed: 0\s+skipped: 0/);
       expect(r.stdout).toContain(wd.assignment);
       expect(r.stdout).toMatch(/\(35\)/);
       expect(stub.requests.length).toBe(1);
