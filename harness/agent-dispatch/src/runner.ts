@@ -66,7 +66,11 @@ function launchTarget(command: string, args: string[]): { file: string; argv: st
   return { file: command, argv: args };
 }
 
-export function runProcess(spec: RunSpec, signal?: AbortSignal): Promise<RunOutcome> {
+export function runProcess(spec: RunSpec, signal?: AbortSignal, terminate: (pid: number) => void = killTree): Promise<RunOutcome> {
+  // Do not launch a process to cancel it immediately: it could already have side effects.
+  if (signal?.aborted) {
+    return Promise.resolve({ exitCode: null, stdout: '', stderr: '', timedOut: false, cancelled: true, durationMs: 0, truncated: false });
+  }
   const started = Date.now();
   const max = spec.maxOutputBytes ?? 20 * 1024 * 1024;
   return new Promise((resolve) => {
@@ -87,15 +91,16 @@ export function runProcess(spec: RunSpec, signal?: AbortSignal): Promise<RunOutc
       resolve({ exitCode, stdout, stderr, timedOut, cancelled, durationMs: Date.now() - started, pid: child?.pid, spawnError, truncated });
     };
     let hardStop: ReturnType<typeof setTimeout> | undefined;
-    const stop = () => {
-      if (child?.pid) killTree(child.pid);
+    const stop = (reason: "cancelled" | "timeout") => {
+      if (settled || timedOut || cancelled) return;
+      timedOut = reason === "timeout";
+      cancelled = reason === "cancelled";
+      clearTimeout(timer);
+      if (child?.pid) terminate(child.pid);
       // If the pipes never close after the kill, settle anyway.
       hardStop = setTimeout(() => finish(null), 10000);
     };
-    const onAbort = () => {
-      cancelled = true;
-      stop();
-    };
+    const onAbort = () => stop('cancelled');
     let target: { file: string; argv: string[] };
     try {
       target = launchTarget(spec.command, spec.args);
@@ -116,10 +121,7 @@ export function runProcess(spec: RunSpec, signal?: AbortSignal): Promise<RunOutc
       resolve({ exitCode: null, stdout: '', stderr: '', timedOut: false, cancelled: false, durationMs: 0, spawnError: (e as Error).message, truncated: false });
       return;
     }
-    const timer = setTimeout(() => {
-      timedOut = true;
-      stop();
-    }, Math.max(1, spec.timeoutMs));
+    const timer = setTimeout(() => stop('timeout'), Math.max(1, spec.timeoutMs));
     if (signal) {
       if (signal.aborted) onAbort();
       else signal.addEventListener('abort', onAbort, { once: true });

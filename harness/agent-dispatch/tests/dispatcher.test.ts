@@ -48,6 +48,7 @@ function makeEnv(opts: { open?: AgentId[]; behaviors?: Partial<Record<AgentId, s
     id,
     verified: true,
     canReadVault: () => true,
+    capabilities: (m) => ({ ...ADAPTERS[id].capabilities(m), files: true, vault: true }),
     build: (_bin, ctx) => {
       env.calls.push({ agent: id, args: [], prompt: ctx.promptText });
       return { command: process.execPath, args: [FIXTURE, env.behaviors[id] ?? 'ok', ctx.runDir], cwd: ctx.cwd, stdin: ctx.promptText };
@@ -95,7 +96,9 @@ describe('dispatch one task', () => {
     expect(stdout).not.toContain(['sk', 'ant', 'api03'].join('-'));
     expect(env.calls[0].prompt.startsWith('=== AGENT-DISPATCH PREAMBLE')).toBe(true);
     expect(env.calls[0].prompt).toContain(QUOTE);
-    expect(env.calls[0].prompt).toContain(doc.file);
+    // The own task file repeats the prompt, so it is not listed; read-only tasks get the README on demand.
+    expect(env.calls[0].prompt).not.toContain(doc.file);
+    expect(env.calls[0].prompt).toContain('only if a rule above is unclear');
   });
 
   test('validation: owner quote, absolute cwd, Hermes model, unknown agent', () => {
@@ -150,6 +153,37 @@ describe('failover on quota', () => {
 });
 
 describe('timeout and cancel', () => {
+  for (const kind of ['task status', 'cancel marker'] as const) test(`honors cancellation at queue grant (${kind})`, async () => {
+    const env = makeEnv();
+    const gate = env.d.gate;
+    const acquire = gate.acquire.bind(gate);
+    gate.acquire = async (id, signal) => {
+      const release = await acquire(id, signal);
+      const current = env.d.load(id);
+      if (kind === 'task status') {
+        writeFileSync(current.file, readFileSync(current.file, 'utf8').replace('status: "queued"', 'status: "cancelled"'));
+        expect(readTask(current.file)?.status).toBe('cancelled');
+      } else {
+        writeFileSync(join(env.dir, 'runs', id, 'cancel'), '');
+        expect(existsSync(join(env.dir, 'runs', id, 'cancel'))).toBe(true);
+      }
+      return release;
+    };
+    const input = { to: 'auto', prompt: 'Find where config is loaded', cwd: env.cwd, mode: 'read-only' as const, ownerQuote: QUOTE };
+    const doc = env.d.submitTask(input);
+    await env.d.waitIdle(2000);
+    expect(env.calls).toHaveLength(0);
+    expect(readTask(doc.file)?.status).toBe('cancelled');
+    expect(readTask(doc.file)?.attempts).toBe(0);
+    expect(gate.active).toBe(0);
+    gate.acquire = acquire;
+    const normal = env.d.submitTask(input);
+    await env.d.waitIdle(2000);
+    expect(readTask(normal.file)?.status).toBe('done');
+    expect(env.calls).toHaveLength(1);
+  });
+
+
   test('timeout marks the task and kills the tree', async () => {
     const env = makeEnv({ behaviors: { claude: 'sleep' } });
     const doc = env.d.submitTask({ prompt: 'Explain', cwd: env.cwd, mode: 'read-only', ownerQuote: QUOTE }, { run: false });

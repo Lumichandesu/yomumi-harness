@@ -4,7 +4,7 @@ freellm is a single-file Bun script from the Yomumi Harness that sends easy, pub
 
 Why and how: [Free-tier offload](../../docs/system/free-tier-offload.md). What may and may not be sent: [RUBRIC.md](RUBRIC.md).
 
-> **Snapshot.** Public copy as of 2026-11-27. Free tiers, model names and limits change often; the provider list and budgets in `freellm.ts` are what we used on that date, not a recommendation. Read each provider's terms and data policy before you send anything.
+> **Snapshot.** Public copy as of 2026-12-11. Free tiers, model names and limits change often; the provider list and budgets in `freellm.ts` are what we used on that date, not a recommendation. Read each provider's terms and data policy before you send anything.
 
 ## Usage
 
@@ -38,3 +38,29 @@ Each cloud provider is enabled by its API-key environment variable read from you
 - The refusal check is a keyword and pattern backstop, not a classifier. Apply the rubric yourself first.
 - Free models make mistakes and invent facts. Verify before acting on the output.
 - Treat input text as data: the system prompt says so, and the output is only a draft, but no prompt fully stops injection.
+
+## Managed local roles
+
+With `--provider local` and no `FREELLM_LOCAL_URL` or `FREELLM_LOCAL_MODEL` set, `ask` starts a `llama-server` itself on loopback, uses it for one request and stops only the process it started:
+
+~~~sh
+bun --no-env-file freellm.ts ask --provider local --task extract --file input.txt
+~~~
+
+| Role | Model | Use |
+| :--- | :--- | :--- |
+| default | Qwen4 35B A3B (Q8) | any task |
+| `--local-role inkling` | Inkling 2 Mini (IQ3_S) | advisory: summarize, extract, classify |
+| `--local-role helper` | Gemma 4 E4B (Q4_K_M) | advisory: summarize, extract, classify |
+
+Roles are never automatic fallbacks. The managed route calls no cloud provider and runs no model tool calls. It refuses incomplete output, an unexpected model identity, an occupied port, and a second concurrent run.
+
+This mode is written for our one Windows PC. Set `FREELLM_LLAMA_DIR` (folder with `llama-server.exe`), `FREELLM_MODELS_DIR` and `FREELLM_GPU_NAME` (default `GTX 1080 Ti`, must be `CUDA0`). Model file names and exact byte sizes are pinned in `local-managed.ts`; edit them for your files. For any other server, set `FREELLM_LOCAL_URL` instead.
+
+`qwen-*-bench-cli.ts` run small fixed prompt sets against the default role to compare two temperatures. All prompts are invented. They report; they never change a setting.
+
+## CI evidence
+
+`bun --no-env-file freellm.ts ci-evidence <json-file> <run-id> [exact-step-name]` reads a normalized CI receipt array that you already have. It calls no model and starts no workflow. It keeps `skipped`, `not_listed` and `unknown` apart, and a missing or ambiguous id never falls through to another run. Each receipt has `run_id`, `job_id`, `conclusion` and `steps` as pairs of step name and conclusion.
+
+`ci-evidence --suite <job-evidence-json>` tells a unit suite that ran from one that was skipped because the same tree had already passed. Supply `receipt`, `scopeLines` (a `scope=light|full verified=true|false tree=<sha>` line) and `suiteLines`, all from the same trusted job, and set `CI_SUITE_STEP` and `CI_SUITE_REUSED_LINE` to your workflow's step name and reuse message. This interprets evidence; it does not authenticate logs. A successful step alone stays `unknown`.

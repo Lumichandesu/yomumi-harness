@@ -2,7 +2,7 @@
 
 The Yomumi Harness is the local agent harness we use to run several AI coding agents (Claude Code, Codex, Antigravity, Hermes and Cursor) on one Windows PC without them colliding, overspending tokens, or claiming that unverified work passed. This page explains the whole system: task dispatch, model routing by difficulty, a weekly token budget, a free-tier offload for easy text, an agent-to-agent coordination channel, a code-mode MCP gateway, and evidence-first verification. The verification layer, the [`yomumi-evidence`](../../README.md) Rust CLI, is published as code, and so are snapshots of the [dispatcher and the free-tier offload](../../harness/README.md). The code-mode gateway is documented here but not published.
 
-> **Status, 2026-11-27.** These pages describe our dispatcher as configured on that date. Work to cut its token use was in progress the same day, so defaults and limits may change. Where a number is a design limit (for example "at most 2 runs at once") we say so; measured numbers only appear when they link to a file in [`docs/evidence/`](../evidence/).
+> **Status, 2026-12-11.** The dispatcher pages describe the published snapshot of that date; the other pages date from 2026-11-27. Defaults and limits may change. Where a number is a design limit (for example "at most 2 runs at once") we say so; measured numbers only appear when they link to a file in [`docs/evidence/`](../evidence/).
 
 ## Contents
 
@@ -90,8 +90,8 @@ You do not need our code to get most of the benefit. A minimal version, in order
 | Part | Published as | Where |
 | --- | --- | --- |
 | Evidence CLI (`yomumi-evidence`) | Maintained Rust code | [Repository root](../../README.md) |
-| Task dispatcher (`agent-dispatch`) | Snapshot of 2026-11-27, cleaned of machine paths and private test data | [harness/agent-dispatch](../../harness/agent-dispatch/README.md) |
-| Free-tier offload (`freellm`) | Snapshot of 2026-11-27 | [harness/free-llm](../../harness/free-llm/README.md) |
+| Task dispatcher (`agent-dispatch`) | Snapshot of 2026-12-11, cleaned of machine paths and private test data | [harness/agent-dispatch](../../harness/agent-dispatch/README.md) |
+| Free-tier offload (`freellm`) | Snapshot of 2026-12-11 | [harness/free-llm](../../harness/free-llm/README.md) |
 | Code-mode gateway | Documentation only | [Code-mode gateway](code-mode-gateway.md) |
 
 The gateway stays private because several of its connectors touch private product systems. Excerpts on these pages are shortened; the published snapshots are the full code. The product's internals, production identifiers and security controls, and anything from our private notes, are deliberately left out; the harness's own guards are described because they are the point. If you need a part as code, [open an issue](https://github.com/Lumichandesu/yomumi-harness/issues/new) describing your use case.

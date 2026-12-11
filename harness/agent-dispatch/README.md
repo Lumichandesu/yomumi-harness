@@ -4,7 +4,7 @@ agent-dispatch is the task dispatcher of the Yomumi Harness: you type one reques
 
 How it works, why, and what went wrong along the way: [Task dispatch](../../docs/system/task-dispatch.md) · [Model routing](../../docs/system/model-routing.md) · [Agent channel](../../docs/system/agent-channel.md).
 
-> **Snapshot.** This is a public copy of our private dispatcher as of 2026-11-27, with machine-specific paths, product names and private test data removed. Our live copy keeps changing; this one is updated when we choose to publish. It was built and tested on Windows 11; the Linux and macOS code paths exist but were not tested by us.
+> **Snapshot.** This is a public copy of our private dispatcher as of 2026-12-11, with machine-specific paths, product names and private test data removed. Our live copy keeps changing; this one is updated when we choose to publish. It was built and tested on Windows 11; the Linux and macOS code paths exist but were not tested by us.
 
 ## Contents
 
@@ -28,7 +28,7 @@ How it works, why, and what went wrong along the way: [Task dispatch](../../docs
 
 ~~~sh
 cd harness/agent-dispatch
-bun test tests                     # 65 tests with a fake agent; uses no quota
+bun test tests                     # unit and integration tests with a fake agent; uses no quota
 bun run dispatch.ts list-agents    # what is installed and open
 ~~~
 
@@ -87,7 +87,7 @@ startup_timeout_sec = 30
 
 Antigravity: `agy mcp add agent-dispatch <path to bun> <path to>/harness/agent-dispatch/mcp-server.ts`. Hermes has no MCP client here; it writes task files into `Tasks/` and someone runs `run-queue`.
 
-Back up each config file before you change it. The MCP tools are `preview_plan` → `dispatch_plan` (the main entry), `dispatch_task`, `task_status`, `task_result`, `cancel_task`, `run_queue`, `list_agents` and `list_tasks`.
+Back up each config file before you change it. The MCP tools are `preview_plan` → `dispatch_plan` → `wait_plan` (the main entry), `dispatch_task`, `task_status`, `task_result`, `cancel_task`, `requeue_task`, `run_queue`, `list_agents` and `list_tasks`.
 
 ## CLI
 
@@ -101,9 +101,16 @@ bun run dispatch.ts run-queue --dry-run          # what the notes inbox would ru
 bun run dispatch.ts run-queue                    # run queued task files once, then exit
 bun run dispatch.ts run-queue --watch --interval 60
 bun run dispatch.ts list | status <id> | result <id> | cancel <id>
+bun run dispatch.ts wait <plan id>               # wait for a plan, print the summaries (exit 3 if still running)
+bun run dispatch.ts requeue <id> [--allow-write-rerun]
 ~~~
 
-Other flags: `--model`, `--kind search|easy|short|hard`, `--timeout <sec>`, `--from <name>`, `--parent <task id>`, `--claude-weekly <percent>`, `--urgent`, `--no-failover`.
+Other flags: `--model`, `--kind search|easy|short|hard`, `--timeout <sec>`, `--from <name>`, `--parent <task id>`, `--claude-weekly <percent>`, `--urgent`, `--no-failover`, `--needs files,vault,execute,network`, `--template review|lookup|crosscheck|build`, `--words <n>`, `--base-ref <branch>`.
+
+- `--needs` (default `files`) skips agents that cannot do the job in the chosen mode, also on failover. A read-only task cannot need `execute`.
+- `--template` adds a fixed rule block, so the prompt carries only what is unique to the task (`src/templates.ts`).
+- `--base-ref` cuts a write worktree from a local or remote-tracking branch instead of `origin/main`. Tags, SHAs and option-like values are refused.
+- A task left `running` by a dispatcher that died is marked `interrupted` when the next one starts. Nothing re-runs by itself: use `requeue`. A write task also needs `--allow-write-rerun`, gets a fresh worktree, and keeps the old one.
 
 `scripts/smoke.ts --quote "..."` sends one "reply OK" prompt to each open agent, one at a time. It uses a little real quota.
 
@@ -144,3 +151,27 @@ The suite uses a fake agent (`tests/fixtures/fake-agent.ts`), temporary folders 
 - On Windows, grandchildren that an agent CLI orphaned after a normal exit are out of reach of `taskkill /T`.
 - Adapter flags and result formats were observed with the CLI versions we ran in October and November 2026. The Antigravity and Cursor adapters are partly inferred; Cursor's is unverified.
 - Timestamps and task ids use the `Asia/Bangkok` time zone (`src/util.ts`); change `bangkokTime()` for yours.
+
+## Blender compact edit receipt (opt-in)
+
+For an owner-approved isolated copy, the local Python recipe groups mesh location,
+light energy, and material roughness into one verified edit. It has no network
+dependency, does not install an add-on and is never run automatically by Dispatch.
+Do not use it on an original scene or for render/LOD changes.
+
+On a copy in the permitted working directory: use the existing Blender install
+in background mode with auto-execution disabled. Load the copied scene and run
+`scripts/blender_scene_batch.py` with `--root`, `--plan`, and `--output`
+after Blender's `--` separator. Keep the scene copy, small JSON plan, and
+new output in that same directory. Use Blender's `--python-exit-code 9`
+before the script so a failure also sets a nonzero process exit.
+
+The plan uses exact scene names and two snapshots:
+`{"mesh":"Desk","light":"Key","material":"Oak","expect":{"location":[0,0,0],"energy":25,"roughness":0.5},"set":{"location":[0.125,0,0],"energy":30,"roughness":0.6}}`
+Read the actual values first; the example values are not a preset. Request any nonempty subset of the three fields with matching keys in expect and set. Leave roughness out when a texture drives it. Roughness is
+the literal input of the single Principled shader (or the material property if
+nodes are disabled); linked sockets, linked overrides, stale values, and existing
+outputs are refused. On success, read the single `BLENDER_BATCH` JSON line. It
+includes verified before/after values and unchanged target mesh counts. Geometry
+counts do not establish visual render equivalence. Starting Blender in a fresh
+process has separate startup/file-load overhead from the MCP timings.

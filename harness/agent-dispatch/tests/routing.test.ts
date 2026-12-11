@@ -68,9 +68,20 @@ describe('routing', () => {
     expect(route({ to: 'auto', kind: 'search', mode: 'read-only', claudeWeeklyPercent: 94 }, all, cfg).chosen?.agent).toBe('claude');
   });
 
+  test('read-only web research with vault notes routes to Claude, which has web tools', () => {
+    const r = route({ to: 'auto', kind: 'search', mode: 'read-only', needs: ['files', 'vault', 'network'] }, all, cfg);
+    expect(r.chosen?.agent).toBe('claude');
+    expect(r.fallbacks.map((f) => f.agent)).not.toContain('antigravity');
+    expect(route({ to: 'auto', kind: 'search', mode: 'write-in-worktree', needs: ['network'] }, all, cfg).chosen?.agent).not.toBe('claude');
+  });
+
   test('Hermes: never a model, explicit model rejected, no write without a sandbox', () => {
     expect(() => route({ to: 'hermes', model: 'gpt-x', kind: 'search', mode: 'read-only' }, all, cfg)).toThrow(/Hermes chooses its own free model/);
-    expect(route({ to: 'hermes', kind: 'hard', mode: 'read-only' }, all, cfg).chosen).toEqual({ agent: 'hermes', model: null });
+    // Hermes has no file tools: only web-only tasks (needs: network) can go to it.
+    expect(route({ to: 'hermes', kind: 'hard', mode: 'read-only', needs: ['network'] }, all, cfg).chosen).toEqual({ agent: 'hermes', model: null });
+    const fileTask = route({ to: 'hermes', kind: 'hard', mode: 'read-only' }, all, cfg);
+    expect(fileTask.chosen?.agent).not.toBe('hermes');
+    expect(fileTask.skipped.find((s) => s.agent === 'hermes')?.reason).toMatch(/cannot read files/);
     const w = route({ to: 'hermes', kind: 'easy', mode: 'write-in-worktree' }, all, cfg);
     expect(w.chosen?.agent).not.toBe('hermes');
     expect(w.skipped.find((s) => s.agent === 'hermes')?.reason).toContain('no file sandbox');
@@ -108,4 +119,12 @@ describe('config clamps', () => {
     expect(c.maxTasksPerRoot).toBe(8);
     expect(Object.values(c.models.hermes).every((m) => m === null)).toBe(true);
   });
+});
+
+import { claudeAbsRule, WRITE_MODE_TEST_COMMANDS } from '../src/adapters';
+test('Claude absolute path rules use the //d/... form that Windows accepts', () => {
+  expect(claudeAbsRule(String.raw`D:\work\vault`)).toBe('//d/work/vault/**');
+  expect(claudeAbsRule(String.raw`D:\work\vault` + '\\')).toBe('//d/work/vault/**');
+  expect(claudeAbsRule('/home/u/vault')).toBe('//home/u/vault/**');
+  expect(WRITE_MODE_TEST_COMMANDS.some((c) => /rm|curl|push|publish/.test(c))).toBe(false);
 });

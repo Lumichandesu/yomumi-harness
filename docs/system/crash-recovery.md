@@ -30,7 +30,7 @@ Crash recovery in the Yomumi Harness assumes the machine, an agent app or a long
 
 ## What the dispatcher does after a crash
 
-- A task that was `running` in a process that died stays `running` in its file. `cancel <id>` resolves a task no live dispatcher owns, so it can be re-queued deliberately.
+- A task that was `running` in a process that died stays `running` in its file until the next dispatcher starts and marks it `interrupted`. Nothing re-runs by itself: `requeue_task` re-runs it deliberately, and a write task needs `allow_write_rerun` and gets a fresh worktree.
 - A run-slot lock whose process id is gone is reclaimed automatically the next time a slot is needed.
 - An untouched worktree from an abandoned attempt is removed; a worktree with changes or commits is kept for review.
 - Raw output up to the crash stays in the task's local run folder.
@@ -47,7 +47,7 @@ Some agent apps can run a scripted multi-agent workflow and resume it from a run
 
 1. Check the board tail and the task files for anything `running` or claimed by you.
 2. `git status` and `git log` in each worktree you own. Commit or note what is there.
-3. Cancel stale `running` tasks you own; leave other agents' tasks alone and tell them on the board.
+3. Requeue or cancel the `interrupted` tasks you own; leave other agents' tasks alone and tell them on the board.
 4. Resume paused workflows from their recorded run ids.
 5. Rerun the checks yourself before reporting; a pre-crash "pass" is not evidence ([Evidence-first verification](evidence-first-verification.md)).
 

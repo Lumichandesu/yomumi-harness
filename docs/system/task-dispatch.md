@@ -118,6 +118,8 @@ stateDiagram-v2
     running --> failed: other error, or no agent left after failover
     running --> timeout: wall-clock limit reached, process tree killed
     running --> cancelled: cancelled, process tree killed
+    running --> interrupted: dispatcher process died, found by the next one
+    interrupted --> queued: requeue_task
     done --> [*]
     failed --> [*]
     timeout --> [*]
@@ -209,7 +211,7 @@ Each agent runs through its CLI's narrowest non-interactive mode, hidden, with a
 
 | Agent | Read-only | Write | Notes |
 | --- | --- | --- | --- |
-| Claude Code | Print mode with JSON output, a read-only tool list (read, glob, grep), no session persistence, strict MCP config so no extra servers load. | Same base, edit tools added, file tools confined to the worktree, only `git status/diff/log` allowed in the shell. | [Headless mode docs](https://code.claude.com/docs/en/headless). |
+| Claude Code | Print mode with JSON output, a read-only tool list (read, glob, grep, web search, web fetch), no session persistence, strict MCP config so no extra servers load. | Same base, edit tools added, file tools confined to the worktree, only `git status/diff/log` and a short list of test and build commands allowed in the shell. | [Headless mode docs](https://code.claude.com/docs/en/headless). |
 | Codex | `codex exec` with an explicit read-only sandbox and no approval prompts. | Workspace-write sandbox limited to the worktree. | The dispatcher always passes `--sandbox`, so a permissive user default cannot apply. [Non-interactive mode docs](https://developers.openai.com/codex/noninteractive). |
 | Antigravity | Print mode, plan mode, its sandbox on. | Accept-edits mode, its sandbox on. | Flags as observed with the CLI version we ran; check its current help output. |
 | Hermes | Query-file mode with only web and to-do tools enabled. | Disabled: we could not confine it to a worktree. | Picks its own free model; the dispatcher never passes one. |
@@ -237,7 +239,7 @@ A local config file may change models and chains and may *tighten* these limits,
 | With the version we ran, one agent's one-shot mode approved every action automatically. | Use its query-file mode instead, which denied dangerous commands by default. |
 | A user-level config file can widen a CLI's default permissions without the harness knowing. | Never rely on user defaults: the adapter always passes an explicit sandbox flag on the command line, which overrides them. |
 | MCP servers started through `.cmd` launchers opened console windows and terminal tabs on every start. | Launch `bun.exe` directly with the script path; spawn every child with `windowsHide`. |
-| A process killed hard left a task stuck in `running`. | `cancel <id>` resolves a task that no live dispatcher owns; stale run-slot locks are reclaimed when the owning process id is gone. |
+| A process killed hard left a task stuck in `running`. | The next dispatcher to start marks it `interrupted`; `requeue_task` re-runs it on request. `cancel <id>` also resolves it; stale run-slot locks are reclaimed when the owning process id is gone. |
 | An agent echoed the hand-off template back. | The parser ignores blocks whose request is the template text. |
 | A headless run of one CLI loaded the user's whole MCP and skill profile, so even a one-word answer cost a large prompt. | Documented; the fix (ignoring the user config) would also drop the user's model settings, so it is left to the owner. Measure this before routing tiny tasks to any CLI. |
 | Read-only runs of one CLI failed during its own setup step on this machine. | They end as `failed` (not quota), so they do not trigger failover; the calling session reads the agent's own session logs to see what happened. |
@@ -245,7 +247,7 @@ A local config file may change models and chains and may *tighten* these limits,
 ## Known limits
 
 - The dispatcher cannot verify that a quote really came from the owner. It records the quote and the `from` field. Anyone who can write to the vault can forge a root task file, which is why nothing irreversible is ever unlocked by a quote alone. `run-queue` prints the plan table and then starts the tasks in the same step (use `--dry-run` to only look), and `run-queue --watch` runs new queued files every interval with no confirmation, so do not use `--watch` on a shared or synced folder that others can write to.
-- A task runs inside the process that started it. If that process dies hard, the status stays `running` until cancelled.
+- A task runs inside the process that started it. If that process dies hard, the status stays `running` until another dispatcher starts and marks it `interrupted`.
 - On Windows, `taskkill /T` cannot reach grandchildren that an agent CLI orphaned after a normal exit; a job object would.
 - Some adapters' result formats and quota messages are partly inferred.
 
