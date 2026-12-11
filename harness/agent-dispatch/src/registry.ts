@@ -144,8 +144,12 @@ export function resolveBinary(id: AgentId): ResolvedBinary | null {
       return p ? { command: p, prefixArgs: [], source: 'Claude desktop version folder (newest)' } : null;
     }
     case 'codex': {
-      const p = findCodexBinary() ?? which('codex');
-      return p ? { command: p, prefixArgs: [], source: 'Codex app bin folder (newest)' } : null;
+      // The CLI on PATH is the standalone install that `codex update` maintains. The app bin folder
+      // stopped being refreshed when the desktop app moved to its own package (it still held a
+      // 0.167 alpha on 2026-12-11), so it is only the fallback.
+      const cli = which('codex');
+      const p = cli ?? findCodexBinary();
+      return p ? { command: p, prefixArgs: [], source: cli ? 'Codex CLI on PATH' : 'Codex app bin folder (newest)' } : null;
     }
     case 'antigravity': {
       const p = existing(join(home, '.gemini', 'bin', 'agy.exe')) ?? which('agy');

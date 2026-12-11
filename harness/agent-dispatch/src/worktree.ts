@@ -1,5 +1,6 @@
 /**
- * Dedicated git worktree + branch `<agent>/<topic>` from origin/main for write tasks.
+ * Dedicated git worktree + branch `<agent>/<topic>` for write tasks, cut from origin/main or from an
+ * explicit, validated base ref (a local branch or a remote-tracking ref) when the work depends on it.
  * The dispatcher never pushes and never commits for the agent; changes stay uncommitted for review.
  */
 import { spawnSync } from 'node:child_process';
@@ -35,16 +36,48 @@ export function mainRepoRoot(cwd: string): string {
   return resolve(top.out);
 }
 
-export function createWorktree(opts: { cwd: string; agent: string; topic: string; id: string; root?: string; fetch?: boolean }): Worktree {
+export const DEFAULT_BASE = 'origin/main';
+const REF_RE = /^(?!.*\.\.)(?!.*\/\/)(?!.*@\{)[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/;
+
+/** Syntax check for a base ref: a branch-like name, no options, ranges, reflog or revision syntax. */
+export function checkBaseRefSyntax(ref: string): void {
+  if (!REF_RE.test(ref) || ref.endsWith('.lock') || ref.endsWith('/') || ref.endsWith('.')) {
+    throw new Error(`base_ref "${ref}" is not a plain branch name (letters, digits, . _ / -; no "..", no leading "-")`);
+  }
+}
+
+/**
+ * Resolve a base ref in the repo of `cwd`: a local branch (refs/heads/<ref>) or a remote-tracking
+ * branch (refs/remotes/<ref>). Tags, SHAs and other revision syntax are refused, so a task cannot be
+ * cut from something unexpected. Returns the full ref name and its commit.
+ */
+export function resolveBaseRef(cwd: string, ref: string): { ref: string; commit: string } {
+  checkBaseRefSyntax(ref);
+  const repo = mainRepoRoot(cwd);
+  for (const full of [`refs/heads/${ref}`, `refs/remotes/${ref}`]) {
+    const r = git(['rev-parse', '--verify', '--quiet', `${full}^{commit}`], repo);
+    if (r.ok && r.out) return { ref: full, commit: r.out };
+  }
+  throw new Error(`base_ref "${ref}" is neither a local branch nor a remote-tracking branch in ${repo}`);
+}
+
+export function createWorktree(opts: { cwd: string; agent: string; topic: string; id: string; root?: string; fetch?: boolean; base?: string }): Worktree {
   const warnings: string[] = [];
   const repo = mainRepoRoot(opts.cwd);
-  if (opts.fetch !== false) {
-    const f = git(['fetch', '--quiet', 'origin', 'main'], repo, 120000);
-    if (!f.ok) warnings.push(`git fetch origin main failed; using the local origin/main ref (${f.err.split('\n')[0]})`);
+  const wanted = opts.base || DEFAULT_BASE;
+  const remote = /^origin\/(.+)$/.exec(wanted);
+  if (opts.fetch !== false && remote) {
+    const f = git(['fetch', '--quiet', 'origin', remote[1]], repo, 120000);
+    if (!f.ok) warnings.push(`git fetch origin ${remote[1]} failed; using the local ${wanted} ref (${f.err.split('\n')[0]})`);
   }
-  const base = 'origin/main';
-  if (!git(['rev-parse', '--verify', '--quiet', `${base}^{commit}`], repo).ok) {
-    throw new Error(`${repo} has no ${base}; cannot create a worktree`);
+  let base: string;
+  if (opts.base) {
+    base = resolveBaseRef(repo, opts.base).ref;
+  } else {
+    base = DEFAULT_BASE;
+    if (!git(['rev-parse', '--verify', '--quiet', `${base}^{commit}`], repo).ok) {
+      throw new Error(`${repo} has no ${base}; cannot create a worktree`);
+    }
   }
   const topic = slug(opts.topic, 32);
   let branch = `${opts.agent}/${topic}`;
@@ -58,16 +91,16 @@ export function createWorktree(opts: { cwd: string; agent: string; topic: string
   return { repo, path, branch, base, warnings };
 }
 
-export function worktreeChanges(path: string): { status: string; diffStat: string; commitsAhead: number } {
+export function worktreeChanges(path: string, base = DEFAULT_BASE): { status: string; diffStat: string; commitsAhead: number } {
   const status = git(['status', '--porcelain'], path).out;
   const diffStat = git(['diff', '--stat', 'HEAD'], path).out;
-  const ahead = parseInt(git(['rev-list', '--count', 'origin/main..HEAD'], path).out, 10) || 0;
+  const ahead = parseInt(git(['rev-list', '--count', `${base}..HEAD`], path).out, 10) || 0;
   return { status, diffStat, commitsAhead: ahead };
 }
 
 /** Remove a worktree we created only if nothing was changed or committed in it. */
 export function removeIfPristine(wt: Worktree): boolean {
-  const c = worktreeChanges(wt.path);
+  const c = worktreeChanges(wt.path, wt.base);
   if (c.status || c.commitsAhead) return false;
   const rm = git(['worktree', 'remove', wt.path], wt.repo);
   if (!rm.ok) return false;

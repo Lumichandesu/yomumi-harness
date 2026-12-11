@@ -75,4 +75,4 @@ Fewer than you think. We cap dispatched runs at two machine-wide, run builds and
 
 ## Is the dispatcher source code available?
 
-Yes, as a snapshot. A cleaned copy of the dispatcher as of 2026-11-27 is in [harness/agent-dispatch](../../harness/agent-dispatch/README.md), with its 65 tests (fake agent, no quota), and the free-tier offload script is in [harness/free-llm](../../harness/free-llm/README.md). The code-mode gateway is not published. Our live copies keep changing, so treat the snapshots as reference code to adapt.
+Yes, as a snapshot. A cleaned copy of the dispatcher as of 2026-12-11 is in [harness/agent-dispatch](../../harness/agent-dispatch/README.md), with its tests (fake agent, no quota), and the free-tier offload script is in [harness/free-llm](../../harness/free-llm/README.md). The code-mode gateway is not published. Our live copies keep changing, so treat the snapshots as reference code to adapt.

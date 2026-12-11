@@ -6,9 +6,18 @@
 
 - `compact` and `compare` read JUnit XML from Node's built-in test runner, with `--node-exit` and `--node-file`. Node 22 reports name no test file, so scope is the caller's declaration of one file per report, and a scoped verdict also requires `--expect-tests`. Run durations keep their source text and compare at 0.0001 ms without floating point. Bun checks and Bun output are unchanged. See [Node test runner reports](docs/guide/13-node-junit.md).
 
+- `run-node-scoped` runs one Node test file, captures its exit and reports in the same invocation, and returns a scoped verdict only when the file event, test totals, JUnit totals and exit agree. See [Node test runner reports](docs/guide/13-node-junit.md).
+
+### Harness snapshots (2026-12-11)
+
+- `agent-dispatch`: `wait_plan` replaces polling; `requeue_task` and the `interrupted` status recover from a dead dispatcher; `needs` routes by what an agent can do in a mode; task templates, word limits and `base_ref`; smaller replies and prompts; a task cancelled while it waits for a slot never starts.
+- `agent-dispatch`: read-only Claude runs may search and fetch the web, and write-mode Claude runs may execute a short list of test and build commands.
+- `agent-dispatch`: opt-in Blender guidance and a receipt script for one verified scene edit on a copy.
+- `free-llm`: managed loopback model roles, read-only CI evidence commands, and small fixed prompt sets for comparing local model settings.
+
 ### Documentation
 
-- Source snapshots of the harness [task dispatcher](harness/agent-dispatch/README.md) and [free-tier offload](harness/free-llm/README.md) under `harness/` (Bun/TypeScript, as of 2026-11-27, cleaned of machine paths and private test data). They are separate from the Rust CLI and do not change it.
+- Source snapshots of the harness [task dispatcher](harness/agent-dispatch/README.md) and [free-tier offload](harness/free-llm/README.md) under `harness/` (Bun/TypeScript, first published 2026-11-27, cleaned of machine paths and private test data). They are separate from the Rust CLI and do not change it.
 - [Harness system docs](docs/system/README.md): how the wider Yomumi Harness runs several AI coding agents on one PC (task dispatch, model routing, weekly token budget, free-tier offload, agent channel, code-mode MCP gateway, evidence-first verification, machine load, crash recovery), with a glossary, FAQ, category comparison and an architecture diagram. Documentation only; no CLI behavior changed.
 - Thai and Japanese landing pages ([README.th.md](README.th.md), [README.ja.md](README.ja.md)) and a social preview image ([docs/assets/social-preview.png](docs/assets/social-preview.png)).
 
