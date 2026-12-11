@@ -17,8 +17,16 @@ export type Kind = 'search' | 'easy' | 'short' | 'hard';
 export const KINDS: Kind[] = ['search', 'easy', 'short', 'hard'];
 export type Weight = 'light' | 'heavy';
 
-export type Status = 'queued' | 'running' | 'done' | 'failed' | 'timeout' | 'cancelled';
-export const TERMINAL: Status[] = ['done', 'failed', 'timeout', 'cancelled'];
+/** `interrupted`: the dispatcher process died (PC crash, restart) while the task ran; re-queue with requeue_task. */
+export type Status = 'queued' | 'running' | 'done' | 'failed' | 'timeout' | 'cancelled' | 'interrupted';
+export const TERMINAL: Status[] = ['done', 'failed', 'timeout', 'cancelled', 'interrupted'];
+
+/**
+ * What a task needs from the agent run. `files` = read files in cwd (default), `vault` = read the Obsidian
+ * vault, `execute` = run builds and tests, `network` = reach the internet. Write access follows from the mode.
+ */
+export type Need = 'files' | 'vault' | 'execute' | 'network';
+export const NEEDS: Need[] = ['files', 'vault', 'execute', 'network'];
 
 export interface Paths {
   home: string;
@@ -54,6 +62,13 @@ export interface Config {
   contextNotes: string[];
   /** Max characters of an agent result stored in the vault task file. */
   summaryMaxChars: number;
+  /**
+   * Read-only tasks get the Agent-Comms README as an on-demand reference instead of "read first"
+   * (the hard limits are inline in every prompt). Write tasks always read it first. Set true to restore.
+   */
+  readmeFirstForReadOnly: boolean;
+  /** A cached claude_weekly_percent is reused for this long when a caller omits it. */
+  weeklyCacheMaxAgeSec: number;
 }
 
 
@@ -100,6 +115,8 @@ export function defaultConfig(): Config {
     readDirs: [commsDir],
     contextNotes: [join(commsDir, 'README.md')],
     summaryMaxChars: 1500,
+    readmeFirstForReadOnly: false,
+    weeklyCacheMaxAgeSec: 6 * 3600,
   };
 }
 
@@ -116,7 +133,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
   }
   const merged: Config = {
     ...cfg,
-    ...pick(fromFile, ['defaultTimeoutSec', 'maxTimeoutSec', 'claudeWeeklyThreshold', 'autoRunHandoffs', 'summaryMaxChars', 'contextNotes', 'readDirs', 'maxConcurrent', 'maxHops', 'maxHandoffsPerTask', 'maxTasksPerRoot', 'hermesAllowWrite']),
+    ...pick(fromFile, ['defaultTimeoutSec', 'maxTimeoutSec', 'claudeWeeklyThreshold', 'autoRunHandoffs', 'summaryMaxChars', 'contextNotes', 'readDirs', 'maxConcurrent', 'maxHops', 'maxHandoffsPerTask', 'maxTasksPerRoot', 'hermesAllowWrite', 'readmeFirstForReadOnly', 'weeklyCacheMaxAgeSec']),
     ...overrides,
     models: mergeModels(cfg.models, fromFile.models, overrides.models),
     chains: { ...cfg.chains, ...(fromFile.chains ?? {}), ...(overrides.chains ?? {}) },

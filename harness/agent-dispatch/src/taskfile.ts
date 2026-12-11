@@ -4,7 +4,7 @@
  * result and a short log. Raw output stays in `runs/<id>/` and is only linked.
  */
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import type { Mode, Status } from './config';
 import { MODES } from './config';
 import { parseFrontmatter, parseSections, renderFrontmatter, type FMData } from './frontmatter';
@@ -27,8 +27,15 @@ export interface TaskDoc {
   kind: string;
   model: string;
   mode: Mode;
+  /** Needs (files, vault, execute, network); empty = default (files). */
+  needs: string[];
+  /** Named rule block (templates.ts) and its word limit. */
+  template: string;
+  words: number | null;
   cwd: string;
   topic: string;
+  /** Write mode: the validated base ref the worktree was cut from (default origin/main). */
+  base: string;
   branch: string;
   worktree: string;
   status: Status;
@@ -55,7 +62,7 @@ export interface TaskDoc {
 
 const ORDER = [
   'type', 'id', 'root', 'parent', 'hop', 'plan', 'key', 'from', 'to', 'agent', 'weight', 'kind', 'model', 'mode',
-  'cwd', 'topic', 'branch', 'worktree', 'status', 'depends_on', 'owner_quote', 'timeout_sec', 'urgent', 'failover',
+  'needs', 'template', 'words', 'cwd', 'topic', 'base', 'branch', 'worktree', 'status', 'depends_on', 'owner_quote', 'timeout_sec', 'urgent', 'failover',
   'claude_weekly_percent', 'attempts', 'created', 'updated', 'started', 'ended', 'run_log',
 ];
 
@@ -73,6 +80,12 @@ export function renderTask(doc: TaskDoc): string {
     data[k] = v === undefined ? '' : v;
   }
   if (data.claude_weekly_percent === null) data.claude_weekly_percent = '';
+  if (data.words === null) data.words = '';
+  // Optional fields stay out of the file while unused (fewer tokens for every reader).
+  for (const k of ['needs', 'template', 'words', 'base']) {
+    const v = data[k];
+    if (v === '' || (Array.isArray(v) && !v.length)) delete data[k];
+  }
   const title = `# Task ${doc.id}: ${oneLine(doc.request, 70)}`;
   const body = [
     title,
@@ -125,8 +138,12 @@ export function parseTask(text: string, file: string): TaskDoc | null {
     kind: str(d.kind),
     model: str(d.model),
     mode: MODES.includes(mode) ? mode : ('' as Mode),
+    needs: Array.isArray(d.needs) ? d.needs.map(String) : str(d.needs) ? str(d.needs).split(/[,\s]+/).filter(Boolean) : [],
+    template: str(d.template),
+    words: typeof d.words === 'number' ? d.words : null,
     cwd: str(d.cwd),
     topic: str(d.topic),
+    base: str(d.base),
     branch: str(d.branch),
     worktree: str(d.worktree),
     status: (str(d.status) || 'queued') as Status,
@@ -191,9 +208,23 @@ export function scanTasks(tasksDir: string): TaskDoc[] {
 }
 
 export function findTaskFile(tasksDir: string, id: string): string | null {
+  const marker = `_${id}_`;
+  // Polling a normal task should not stat every archived file in the queue.
+  if (existsSync(tasksDir)) {
+    const matchingNames = readdirSync(tasksDir)
+      .filter((name) => name.toLowerCase().endsWith('.md') && name.includes(marker))
+      .sort();
+    for (const name of matchingNames) {
+      const file = join(tasksDir, name);
+      try {
+        if (statSync(file).isFile()) return file;
+      } catch {
+        // A concurrent rename/removal is handled by the next candidate or legacy scan.
+      }
+    }
+  }
+  // Retain content-based discovery for files renamed outside the dispatcher.
   const files = listTaskFiles(tasksDir);
-  const byName = files.find((f) => basename(f).includes(`_${id}_`));
-  if (byName) return byName;
   for (const f of files) if (readTask(f)?.id === id) return f;
   return null;
 }

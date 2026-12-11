@@ -1,7 +1,7 @@
 /**
  * Fake agent CLI for tests. Prints Claude-shaped JSON.
  *   bun fake-agent.ts <behavior> <runDir>
- * behaviors: ok | quota | fail | sleep | tree | handoff | slow:<ms> | secret
+ * behaviors: ok | quota | fail | sleep | tree | handoff | slow:<ms> | secret | agy-denied
  */
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -36,6 +36,9 @@ if (behavior === 'ok') {
     is_error: false,
     result: 'Part of this is a lookup.\nRESULT SUMMARY: handed the lookup off.\nHANDOFF\nto: auto\nweight: light\nmode: read-only\nrequest: Find where the README mentions Hermes.\nEND HANDOFF',
   });
+} else if (behavior === 'agy-denied') {
+  // Antigravity print mode when a tool needs a permission it cannot prompt for (run 261127-135349-3503).
+  out({ conversation_id: 'x', status: 'SUCCESS', response: '', num_turns: 1, denied_actions: [{ action: 'read_file', display_name: 'ReadFile' }] });
 } else if (behavior === 'sleep') {
   await Bun.sleep(60000);
 } else if (behavior === 'tree') {

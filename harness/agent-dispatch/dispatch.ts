@@ -10,10 +10,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Dispatcher } from './src/dispatcher';
-import { normalizePlan, normalizeTask, renderAgents, safeText, UNTRUSTED_NOTE } from './src/api';
+import { normalizePlan, normalizeTask, renderAgents, renderWait, safeText, UNTRUSTED_NOTE } from './src/api';
 import { sleep } from './src/util';
 
-const BOOL = new Set(['json', 'urgent', 'no-failover', 'watch', 'dry-run', 'preview', 'help']);
+const BOOL = new Set(['json', 'urgent', 'no-failover', 'watch', 'dry-run', 'preview', 'help', 'allow-write-rerun']);
 
 function parseArgs(argv: string[]): { _: string[]; f: Record<string, string | boolean> } {
   const out = { _: [] as string[], f: {} as Record<string, string | boolean> };
@@ -38,11 +38,14 @@ Commands
       --mode read-only|write-in-worktree   --cwd <abs dir>   --quote "<owner's verbatim words>"
       --prompt "..." | --prompt-file <f>   [--model m] [--weight light|heavy] [--kind search|easy|short|hard]
       [--topic t] [--timeout 1800] [--from name] [--parent <task id>] [--claude-weekly 96] [--urgent] [--no-failover]
+      [--needs files,vault,execute,network] [--template review|lookup|crosscheck|build] [--words 600] [--base-ref <branch>]
   plan <plan.json>     show the heavy/light plan, then dispatch it (--preview: only show)
   run-queue            run queued task files from Obsidian Agent-Comms/Tasks (--dry-run, --watch [--interval 60])
   list-agents          installed / app open / models / roles
   list [--limit 20]    recent tasks
   status <id> | result <id> | cancel <id>
+  wait <plan id> [--timeout 590]   wait for a plan and print the summaries
+  requeue <id> [--allow-write-rerun]   re-run an interrupted, failed, timed-out or cancelled task
 `;
 
 async function main(): Promise<number> {
@@ -53,6 +56,7 @@ async function main(): Promise<number> {
     return 0;
   }
   const d = new Dispatcher();
+  for (const t of d.recoverInterrupted()) console.error(`marked interrupted: ${t.id} (the dispatcher that ran it is gone; requeue <id> to re-run)`);
   let stopping = false;
   const stop = async (sig: string) => {
     if (stopping) return;
@@ -82,6 +86,18 @@ async function main(): Promise<number> {
     case 'result': {
       const r = d.result(need(_[1], 'task id'));
       console.log(`status: ${r.status}\ntask file: ${r.task_file}\nraw output: ${r.run_log}\n\n${UNTRUSTED_NOTE}\n\n${safeText(r.summary)}`);
+      return 0;
+    }
+    case 'wait': {
+      const { docs, done } = await d.waitTasks(d.planTaskIds(need(_[1], 'plan id')), Math.min(3600, Number(f.timeout) || 590) * 1000);
+      console.log(safeText(renderWait(docs, done, 0)));
+      return done ? 0 : 3;
+    }
+    case 'requeue': {
+      const r = d.requeue(need(_[1], 'task id'), { allowWriteRerun: !!f['allow-write-rerun'] });
+      console.log(`${r.doc.id}: re-queued (${r.started.join(', ')})`);
+      await d.waitIdle();
+      console.log(`${r.doc.id}: ${d.result(r.doc.id).status}`);
       return 0;
     }
     case 'cancel': {
@@ -146,6 +162,10 @@ async function main(): Promise<number> {
         urgent: !!f.urgent,
         failover: f['no-failover'] ? false : undefined,
         claude_weekly_percent: f['claude-weekly'],
+        needs: f.needs,
+        template: f.template,
+        words: f.words,
+        base_ref: f['base-ref'],
       });
       const doc = d.submitTask(spec, { run: true });
       console.log(`Task ${doc.id} → ${doc.agent}${doc.model ? ` (${doc.model})` : ''} [${doc.weight}, ${doc.mode}]\nTask file: ${doc.file}`);
