@@ -1,6 +1,6 @@
 # Node test runner reports
 
-`compact` and `compare` also read JUnit XML from Node's built-in runner. `run-scoped` stays Bun-only. Behaviour here is checked against real reports from Node v22.23.5 on Windows; other releases and platforms are not verified.
+`compact` and `compare` also read JUnit XML from Node's built-in runner. `run-scoped` stays Bun-only; use `run-node-scoped` for same-invocation Node evidence. Behaviour here is checked against real reports from Node v22.23.5 on Windows; other releases and platforms are not verified.
 
 ~~~sh
 node --test --test-reporter=junit --test-reporter-destination=report.xml tests/example.test.mjs
@@ -10,7 +10,31 @@ yomumi-evidence compare before.xml after.xml --before-exit 1 --after-exit 0 --no
 
 Replace the exit values with the ones captured immediately from Node.
 
-## File scope is your declaration
+
+## Verify the file from the same Node invocation
+
+From the root of a trusted project with Node on PATH:
+
+~~~sh
+yomumi-evidence run-node-scoped --expect-file scripts/selective-build/build-counter.test.mjs --expect-tests 3 --timeout-seconds 30
+~~~
+
+This command runs exactly one file and collects JUnit XML and Node's per-file and
+process summary events in a fresh temporary directory. It verifies the selected
+file, both event totals, JUnit totals, OS exit code, and the independently known
+test count. Exit 0 means scoped pass, 1 means scoped failure, and 2 means
+unverified. Only a verified result has "fileScope": "summary_bound" and
+"fileCoverage": "verified". Missing file events, aggregate-only evidence,
+multiple file summaries, or mismatched totals cannot verify coverage.
+
+Use this for trusted local project tests, not as isolation for untrusted code or
+as proof of unchanged test identities. Legacy Node compact and compare still
+work with caller-declared scope; a legacy compact result explicitly labels
+"fileCoverage": "unverified". No externally supplied summary can elevate it.
+Verified end-to-end on Windows with Node 22.23.5.
+
+
+## File scope is your declaration in legacy mode
 
 Node 22 does not say which file a testcase came from. It writes no `file` attribute and no properties, and a passing report does not contain the file name at all. So the report cannot prove file coverage, unlike a Bun report.
 

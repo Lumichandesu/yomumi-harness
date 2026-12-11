@@ -2,9 +2,10 @@
  * Classification (heavy/light) and routing (which open agent, which model, failover order).
  * Pure functions: callers pass the detected agent statuses, so tests need no real apps.
  */
-import type { AgentId, Config, Kind, Mode, Weight } from './config';
+import type { AgentId, Config, Kind, Mode, Need, Weight } from './config';
 import { KINDS } from './config';
 import type { AgentStatus } from './registry';
+import { ADAPTERS, type Capabilities } from './adapters';
 
 export interface Candidate {
   agent: AgentId;
@@ -89,6 +90,25 @@ export interface RouteRequest {
   exclude?: Set<string>;
   /** Agent keys of ancestor tasks (hand-off chain). Routing there would be a cycle. */
   ancestors?: Set<string>;
+  /** What the task needs; agents that cannot do it in this mode are skipped (default: files). */
+  needs?: Need[];
+  /** Capability lookup (defaults to the real adapters). */
+  capabilities?: (agent: AgentId, mode: Mode) => Capabilities;
+}
+
+export function defaultCapabilities(agent: AgentId, mode: Mode): Capabilities {
+  return ADAPTERS[agent].capabilities(mode);
+}
+
+/** The first need this agent cannot meet in this mode, as a skip reason; null when it fits. */
+export function missingNeed(caps: Capabilities, needs: Need[], mode: Mode): string | null {
+  for (const n of needs) {
+    if (!caps[n]) {
+      const what = { files: 'read files in cwd', vault: 'read the Obsidian vault', execute: 'run builds or tests', network: 'reach the network' }[n];
+      return `cannot ${what} in ${mode} mode (${caps.note})`;
+    }
+  }
+  return null;
 }
 
 export interface RouteResult {
@@ -153,6 +173,7 @@ export function route(req: RouteRequest, statuses: AgentStatus[], cfg: Config): 
     else if (!s.running) why = 'app not open (not launched)';
     else if (c.agent === 'hermes' && req.mode === 'write-in-worktree' && !cfg.hermesAllowWrite) why = 'Hermes has no file sandbox; write mode disabled';
     else if (c.agent === 'claude' && c.model === 'haiku' && req.mode !== 'read-only') why = 'Haiku is search-only (never edits)';
+    else why = missingNeed((req.capabilities ?? defaultCapabilities)(c.agent, req.mode), req.needs ?? ['files'], req.mode);
     if (why) {
       if (!skipped.some((x) => x.agent === displayName(c))) skipped.push({ agent: displayName(c), reason: why });
     } else usable.push(c);

@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 mod node;
+mod node_scoped;
 
 use roxmltree::{Document, Node};
 use serde_json::{json, Value};
@@ -667,7 +668,15 @@ impl ScopedReport {
             .map_err(std::io::Error::other)?
             .as_nanos();
         let dir = std::env::temp_dir().join(format!("yomumi-evidence-{}-{nonce}", std::process::id()));
-        std::fs::create_dir(&dir)?;
+        let builder = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        let builder = {
+            use std::os::unix::fs::DirBuilderExt;
+            let mut builder = builder;
+            builder.mode(0o700);
+            builder
+        };
+        builder.create(&dir)?;
         Ok(Self(dir))
     }
 
@@ -679,22 +688,24 @@ impl ScopedReport {
 impl Drop for ScopedReport {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(self.path());
+        let _ = std::fs::remove_file(self.0.join("node-summary.jsonl"));
         let _ = std::fs::remove_dir(&self.0);
     }
 }
 
-fn wait_for_bun(
+fn wait_for_runner(
     mut child: std::process::Child,
     timeout: std::time::Duration,
+    [timeout_reason, stop_reason, wait_reason]: [&'static str; 3],
 ) -> Compared<std::process::ExitStatus> {
     use std::time::{Duration, Instant};
 
     let start = Instant::now();
     let stop = |child: &mut std::process::Child| {
         if child.kill().is_err() && !matches!(child.try_wait(), Ok(Some(_))) {
-            return Err("bun_stop_failed");
+            return Err(stop_reason);
         }
-        child.wait().map_err(|_| "bun_wait_failed")?;
+        child.wait().map_err(|_| wait_reason)?;
         Ok(())
     };
 
@@ -702,14 +713,14 @@ fn wait_for_bun(
         let remaining = timeout.saturating_sub(start.elapsed());
         if remaining.is_zero() {
             stop(&mut child)?;
-            return Err("bun_timeout");
+            return Err(timeout_reason);
         }
         match child.try_wait() {
             Ok(Some(status)) => return Ok(status),
             Ok(None) => std::thread::sleep(remaining.min(Duration::from_millis(20))),
             Err(_) => {
                 stop(&mut child)?;
-                return Err("bun_wait_failed");
+                return Err(wait_reason);
             }
         }
     }
@@ -792,7 +803,7 @@ fn run_scoped(mut args: impl Iterator<Item = String>) -> Compared<(Value, i32)> 
         .spawn()
         .map_err(|_| "bun_start_failed")?;
     let timeout = std::time::Duration::from_secs(timeout.unwrap_or(300));
-    let exit = wait_for_bun(child, timeout)?
+    let exit = wait_for_runner(child, timeout, ["bun_timeout", "bun_stop_failed", "bun_wait_failed"])?
         .code()
         .ok_or("bun_exit_unavailable")?;
     let bytes = bounded(path).map_err(|_| "bun_report_unavailable")?;
@@ -831,11 +842,15 @@ fn main() {
     let mode = args.next().unwrap_or_default();
     let help_flag = |s: &str| matches!(s, "-h" | "--help");
     if help_flag(&mode) && args.len() == 0 {
-        println!("yomumi-evidence: verify Bun and Node JUnit test evidence\n\nCommands:\n  compact  Summarize one report and optionally verify its file scope.\n  compare  Find fixes, regressions, and changed failures across matched runs.\n  run-scoped  Run Bun and verify the intended files and test count.\n\nUse a command with --help for usage.\nCompare exit 0 means reports are comparable; it does not certify a pass.");
+        println!("yomumi-evidence: verify Bun and Node JUnit test evidence\n\nCommands:\n  compact  Summarize one report and optionally verify its file scope.\n  compare  Find fixes, regressions, and changed failures across matched runs.\n  run-scoped  Run Bun and verify the intended files and test count.\n  run-node-scoped  Run Node and bind one file to its same-invocation test evidence.\n\nUse a command with --help for usage.\nCompare exit 0 means reports are comparable; it does not certify a pass.");
         return;
     }
     if args.len() == 1 && help_flag(&args.as_slice()[0]) {
         match mode.as_str() {
+            "run-node-scoped" => {
+                println!("Usage: yomumi-evidence run-node-scoped --expect-file FILE --expect-tests N [--timeout-seconds N]\nRun one trusted Node test file from the project root. Exit 0: scoped pass; 1: scoped failure; 2: unverified.");
+                return;
+            }
             "run-scoped" => {
                 println!("Usage: yomumi-evidence run-scoped --expect-tests N --expect-file FILE [--expect-file FILE ...] [--timeout-seconds N] [--baseline REPORT]\n\nRun from the project root with Bun on PATH. Supply an exact count from a trusted full run.\nTimeout: 1–3600 seconds, default 300.\nOptional baseline: require the same test identities, not only the same count.\nExit 0 scoped pass, 1 scoped failure, 2 unverified or invalid.");
                 return;
@@ -868,6 +883,8 @@ fn main() {
             }
             (output, 2)
         })
+    } else if mode == "run-node-scoped" {
+        node_scoped::run(args).unwrap_or_else(|reason| (json!({"status":"unverified","reason":reason}), 2))
     } else if mode == "run-scoped" {
         run_scoped(args).unwrap_or_else(|reason| (json!({"status":"unverified","reason":reason}), 2))
     } else {

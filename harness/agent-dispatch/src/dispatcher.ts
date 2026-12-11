@@ -5,9 +5,10 @@
  */
 import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync, openSync, closeSync, writeSync } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
-import type { AgentId, Config, Kind, Mode, Status, Weight } from './config';
-import { KINDS, MODES, TERMINAL, loadConfig } from './config';
-import { ADAPTERS, type Adapter, type AdapterContext } from './adapters';
+import type { AgentId, Config, Kind, Mode, Need, Status, Weight } from './config';
+import { KINDS, MODES, NEEDS, TERMINAL, loadConfig } from './config';
+import { ADAPTERS, type Adapter, type AdapterContext, type Capabilities } from './adapters';
+import { renderTemplate, validateTemplate } from './templates';
 import { ConcurrencyGate, type Release } from './gate';
 import { parseHandoffs, summarizeResult } from './handoff';
 import { buildPrompt, type PreambleInput } from './preamble';
@@ -17,7 +18,7 @@ import { candidateKey, classify, displayName, findDependencyCycle, parseTarget, 
 import { killTree, runProcess, type RunOutcome, type RunSpec } from './runner';
 import { appendBoardLine, boardLine, findTaskFile, logLine, readTask, renderTask, scanTasks, taskFileName, writeTask, type TaskDoc } from './taskfile';
 import { ID_RE, bangkokTime, isAlive, newId, oneLine, sleep, writeFileAtomic } from './util';
-import { createWorktree, removeIfPristine, worktreeChanges, type Worktree } from './worktree';
+import { checkBaseRefSyntax, createWorktree, removeIfPristine, resolveBaseRef, worktreeChanges, type Worktree } from './worktree';
 
 export interface SubmitSpec {
   to?: string;
@@ -36,6 +37,11 @@ export interface SubmitSpec {
   urgent?: boolean;
   failover?: boolean;
   claudeWeeklyPercent?: number | null;
+  needs?: Need[];
+  template?: string;
+  words?: number;
+  /** Write mode: cut the worktree from this local or remote-tracking branch instead of origin/main. */
+  baseRef?: string;
 }
 
 export interface PlanTaskSpec {
@@ -51,6 +57,10 @@ export interface PlanTaskSpec {
   timeoutSec?: number;
   dependsOn?: string[];
   failover?: boolean;
+  needs?: Need[];
+  template?: string;
+  words?: number;
+  baseRef?: string;
 }
 
 export interface PlanSpec {
@@ -159,7 +169,20 @@ export class Dispatcher {
 
   // ---------------------------------------------------------------- validation
 
-  private validateBase(spec: { prompt: string; cwd: string; mode: Mode; ownerQuote: string; to?: string; model?: string | null; kind?: string; timeoutSec?: number }): void {
+  private validateBase(spec: {
+    prompt: string;
+    cwd: string;
+    mode: Mode;
+    ownerQuote: string;
+    to?: string;
+    model?: string | null;
+    kind?: string;
+    timeoutSec?: number;
+    needs?: string[];
+    template?: string;
+    words?: number;
+    baseRef?: string;
+  }): void {
     if (!spec.prompt || !spec.prompt.trim()) throw new Error('prompt is required');
     if (spec.prompt.length > 200_000) throw new Error('prompt is too long (max 200000 characters); pass note paths instead');
     if (!MODES.includes(spec.mode)) throw new Error(`mode must be one of ${MODES.join(', ')}`);
@@ -171,6 +194,50 @@ export class Dispatcher {
     validateTargetModel(spec.to ?? 'auto', spec.model);
     const t = spec.timeoutSec ?? this.cfg.defaultTimeoutSec;
     if (!Number.isFinite(t) || t < 30 || t > this.cfg.maxTimeoutSec) throw new Error(`timeout must be between 30 and ${this.cfg.maxTimeoutSec} seconds`);
+    for (const n of spec.needs ?? []) if (!NEEDS.includes(n as Need)) throw new Error(`needs must be a list of ${NEEDS.join(', ')}`);
+    if (spec.mode === 'read-only' && spec.needs?.includes('execute')) throw new Error('read-only tasks cannot need execute: no agent runs builds or tests in read-only mode');
+    validateTemplate(spec.template || undefined, spec.mode, spec.words);
+    if (spec.baseRef) {
+      if (spec.mode !== 'write-in-worktree') throw new Error('base_ref is only for write-in-worktree tasks');
+      checkBaseRefSyntax(spec.baseRef);
+      resolveBaseRef(spec.cwd, spec.baseRef);
+    }
+  }
+
+  /** Capabilities of an agent in a mode (the adapter's, or the real adapter's for test doubles). */
+  capabilitiesOf(agent: AgentId, mode: Mode): Capabilities {
+    const a = this.adapters[agent];
+    return (a?.capabilities ?? ADAPTERS[agent].capabilities)(mode);
+  }
+
+  // ---------------------------------------------------------------- Claude weekly usage cache
+
+  private weeklyFile(): string {
+    return join(this.cfg.paths.runsDir, '.state', 'claude-weekly.json');
+  }
+
+  /**
+   * A caller-supplied claude_weekly_percent is cached; when a later call omits it, the cached value is
+   * reused while it is younger than weeklyCacheMaxAgeSec. Weekly usage only rises until the reset, so a
+   * recent cached value never understates it. Older or missing: unknown (no reordering), as before.
+   */
+  resolveWeekly(given: number | null | undefined): { value: number | null; note: string } {
+    if (given !== null && given !== undefined && Number.isFinite(given)) {
+      try {
+        writeFileAtomic(this.weeklyFile(), JSON.stringify({ percent: given, at: new Date().toISOString() }));
+      } catch {}
+      return { value: given, note: '' };
+    }
+    try {
+      const c = JSON.parse(readFileSync(this.weeklyFile(), 'utf8'));
+      const age = (Date.now() - Date.parse(c.at)) / 1000;
+      if (Number.isFinite(c.percent) && age >= 0 && age <= this.cfg.weeklyCacheMaxAgeSec) {
+        return { value: c.percent, note: `Claude weekly ${c.percent}% (cached ${Math.round(age / 60)} min ago)` };
+      }
+      return { value: null, note: `Claude weekly usage unknown (last known ${c.percent}% is ${Math.round(age / 3600)} h old)` };
+    } catch {
+      return { value: null, note: '' };
+    }
   }
 
   /** Ancestor chain of a task, parent first. */
@@ -210,13 +277,24 @@ export class Dispatcher {
   }
 
   private routeFor(
-    spec: { to?: string; model?: string | null; mode: Mode; urgent?: boolean; failover?: boolean; claudeWeeklyPercent?: number | null },
+    spec: { to?: string; model?: string | null; mode: Mode; urgent?: boolean; failover?: boolean; claudeWeeklyPercent?: number | null; needs?: string[] },
     cls: Classification,
     ancestors: Set<string>,
     statuses: AgentStatus[],
   ): RouteResult {
     const r = route(
-      { to: spec.to ?? 'auto', model: spec.model, kind: cls.kind, mode: spec.mode, urgent: spec.urgent, failover: spec.failover, claudeWeeklyPercent: spec.claudeWeeklyPercent, ancestors },
+      {
+        to: spec.to ?? 'auto',
+        model: spec.model,
+        kind: cls.kind,
+        mode: spec.mode,
+        urgent: spec.urgent,
+        failover: spec.failover,
+        claudeWeeklyPercent: spec.claudeWeeklyPercent,
+        ancestors,
+        needs: needsOf(spec.needs),
+        capabilities: (a, m) => this.capabilitiesOf(a, m),
+      },
       statuses,
       this.cfg,
     );
@@ -253,6 +331,8 @@ export class Dispatcher {
       ancestors = h.ancestors;
     }
     for (const dep of spec.dependsOn ?? []) if (!this.tryLoad(dep)) throw new Error(`dependency ${dep} not found`);
+    const weekly = this.resolveWeekly(spec.claudeWeeklyPercent);
+    spec = { ...spec, claudeWeeklyPercent: weekly.value };
     const cls = classify(spec.prompt, spec.mode, { kind: spec.kind, weight: spec.weight });
     const r = this.routeFor(spec, cls, ancestors, this.agents());
     if (!r.chosen) {
@@ -275,8 +355,12 @@ export class Dispatcher {
       kind: cls.kind,
       model: r.chosen.model ?? '',
       mode: spec.mode,
+      needs: spec.needs ?? [],
+      template: spec.template ?? '',
+      words: spec.words ?? null,
       cwd: spec.cwd,
       topic: spec.topic || oneLine(spec.prompt, 40),
+      base: spec.baseRef ?? '',
       branch: '',
       worktree: '',
       status: 'queued',
@@ -293,7 +377,7 @@ export class Dispatcher {
       ended: '',
       run_log: this.runDir(id),
       request: redactSecrets(spec.prompt.trim()),
-      routing: this.routingText(cls, r),
+      routing: this.routingText(cls, r) + (weekly.note ? `\n- ${weekly.note}` : ''),
       result: '',
       log: [logLine(`queued by ${from} → ${displayName(r.chosen)}, ${cls.weight}, ${spec.mode}${spec.parentId ? `, hand-off hop ${hop} from ${spec.parentId}` : ''}`)],
       file: '',
@@ -335,6 +419,7 @@ export class Dispatcher {
     const cyc = findDependencyCycle(deps);
     if (cyc.length) errors.push(`dependency cycle between: ${cyc.join(', ')}`);
     const statuses = this.agents(true);
+    const weekly = this.resolveWeekly(plan.claudeWeeklyPercent);
     const rows: PlanRow[] = (plan.tasks ?? []).map((t) => {
       const row: PlanRow = { key: t.key, summary: oneLine(t.prompt ?? '', 60), weight: '', kind: '', classification: '', agent: '', mode: t.mode, dependsOn: t.dependsOn ?? [], fallbacks: [], skipped: [] };
       try {
@@ -343,7 +428,7 @@ export class Dispatcher {
         row.weight = cls.weight;
         row.kind = cls.kind;
         row.classification = cls.reason;
-        const r = this.routeFor({ ...t, urgent: plan.urgent, claudeWeeklyPercent: plan.claudeWeeklyPercent }, cls, new Set(), statuses);
+        const r = this.routeFor({ ...t, urgent: plan.urgent, claudeWeeklyPercent: weekly.value }, cls, new Set(), statuses);
         row.agent = r.chosen ? displayName(r.chosen) : '';
         row.fallbacks = r.fallbacks.map(displayName);
         row.skipped = r.skipped.map((s) => `${s.agent}: ${s.reason}`);
@@ -358,7 +443,8 @@ export class Dispatcher {
     const dir = join(this.cfg.paths.runsDir, 'previews');
     mkdirSync(dir, { recursive: true });
     writeFileAtomic(join(dir, `${previewId}.json`), JSON.stringify({ created: new Date().toISOString(), plan, rows }, null, 2));
-    return { previewId, rows, table: renderPlanTable(rows, statuses), errors };
+    const table = renderPlanTable(rows, statuses) + (weekly.note ? `\n${weekly.note}.` : '');
+    return { previewId, rows, table, errors };
   }
 
   loadPreview(previewId: string): PlanSpec {
@@ -390,6 +476,10 @@ export class Dispatcher {
           topic: t.topic,
           timeoutSec: t.timeoutSec,
           failover: t.failover,
+          needs: t.needs,
+          template: t.template,
+          words: t.words,
+          baseRef: t.baseRef,
           ownerQuote: plan.ownerQuote,
           from: plan.from,
           urgent: plan.urgent,
@@ -467,7 +557,20 @@ export class Dispatcher {
         if (!ID_RE.test(doc.id)) doc.id = newId();
         if (!doc.created) doc.created = bangkokTime().iso;
         if (!doc.timeout_sec) doc.timeout_sec = this.cfg.defaultTimeoutSec;
-        this.validateBase({ prompt: doc.request, cwd: doc.cwd, mode: doc.mode, ownerQuote: doc.owner_quote, to: doc.to, model: doc.to !== 'auto' ? doc.model : null, kind: doc.kind, timeoutSec: doc.timeout_sec });
+        this.validateBase({
+          prompt: doc.request,
+          cwd: doc.cwd,
+          mode: doc.mode,
+          ownerQuote: doc.owner_quote,
+          to: doc.to,
+          model: doc.to !== 'auto' ? doc.model : null,
+          kind: doc.kind,
+          timeoutSec: doc.timeout_sec,
+          needs: doc.needs,
+          template: doc.template || undefined,
+          words: doc.words ?? undefined,
+          baseRef: doc.base || undefined,
+        });
         let ancestors = new Set<string>();
         if (doc.parent) {
           const h = this.handoffContext(doc.parent, { ownerQuote: doc.owner_quote, mode: doc.mode, cwd: doc.cwd });
@@ -480,7 +583,12 @@ export class Dispatcher {
         }
         for (const dep of doc.depends_on) if (!this.tryLoad(dep)) throw new Error(`dependency ${dep} not found`);
         const cls = classify(doc.request, doc.mode, { kind: doc.kind as Kind, weight: doc.weight as Weight });
-        const r = this.routeFor({ to: doc.to, model: doc.to !== 'auto' ? doc.model || null : null, mode: doc.mode, urgent: doc.urgent, failover: doc.failover, claudeWeeklyPercent: doc.claude_weekly_percent }, cls, ancestors, statuses);
+        const r = this.routeFor(
+          { to: doc.to, model: doc.to !== 'auto' ? doc.model || null : null, mode: doc.mode, urgent: doc.urgent, failover: doc.failover, claudeWeeklyPercent: doc.claude_weekly_percent, needs: doc.needs },
+          cls,
+          ancestors,
+          statuses,
+        );
         doc.weight = cls.weight;
         doc.kind = cls.kind;
         row.weight = cls.weight;
@@ -642,7 +750,12 @@ export class Dispatcher {
         return this.finish(this.load(id), 'cancelled', this.stopReason ?? 'cancelled while queued for a run slot');
       }
       try {
-        return await this.attempts(this.load(id), ctrl);
+        // A cancellation can arrive after the last poll but before the slot is granted.
+        const ready = this.load(id);
+        if (ctrl.signal.aborted || ready.status === 'cancelled' || existsSync(join(this.runDir(id), 'cancel'))) {
+          return this.finish(ready, 'cancelled', this.stopReason ?? 'cancelled before dispatch');
+        }
+        return await this.attempts(ready, ctrl);
       } finally {
         release();
       }
@@ -689,6 +802,8 @@ export class Dispatcher {
           claudeWeeklyPercent: doc.claude_weekly_percent,
           exclude: tried,
           ancestors,
+          needs: needsOf(doc.needs),
+          capabilities: (a, m) => this.capabilitiesOf(a, m),
         },
         this.agents(true),
         this.cfg,
@@ -706,11 +821,12 @@ export class Dispatcher {
         continue;
       }
       const adapter = this.adapters[c.agent];
+      const caps = this.capabilitiesOf(c.agent, doc.mode);
       let wt: Worktree | undefined;
       let cwd = doc.cwd;
       if (doc.mode === 'write-in-worktree') {
         try {
-          wt = this.createWt({ cwd: doc.cwd, agent: c.agent, topic: doc.topic || doc.request, id: doc.id });
+          wt = this.createWt({ cwd: doc.cwd, agent: c.agent, topic: doc.topic || doc.request, id: doc.id, ...(doc.base ? { base: doc.base } : {}) });
           cwd = wt.path;
           for (const w of wt.warnings) doc.log.push(logLine(`worktree: ${w}`));
         } catch (e) {
@@ -742,6 +858,10 @@ export class Dispatcher {
         inlineDependencySummaries: adapter.canReadVault(doc.mode) ? [] : deps.map((d) => `${d.id}: ${oneLine(d.result, 600)}`),
         canReadVault: adapter.canReadVault(doc.mode),
         tasksDir: this.cfg.paths.tasksDir,
+        readmeFirst: this.cfg.readmeFirstForReadOnly,
+        templateText: renderTemplate(doc.template || undefined, doc.words ?? undefined),
+        canExecute: caps.execute,
+        executionNote: caps.note,
       };
       // Prompts are redacted before they leave the dispatcher, so no secret is sent or stored.
       const promptText = redactSecrets(buildPrompt(pre, doc.request));
@@ -790,11 +910,13 @@ export class Dispatcher {
         return this.finish(doc, 'timeout', `${displayName(c)} hit the ${doc.timeout_sec}s timeout; process tree killed`);
       }
       if (parsed.ok) {
-        doc.result = summarizeResult(parsed.text, this.cfg.summaryMaxChars, resultFile);
+        // The stamp comes first so nobody mistakes unexecuted code for tested code.
+        const stamp = executionStamp(doc.mode, displayName(c), caps, doc.request);
+        doc.result = (stamp ? `${stamp}\n\n` : '') + summarizeResult(parsed.text, this.cfg.summaryMaxChars, resultFile);
         if (wt) {
-          const ch = worktreeChanges(wt.path);
+          const ch = worktreeChanges(wt.path, wt.base);
           const files = ch.status.split('\n').filter(Boolean);
-          doc.result += `\n\nWorktree \`${wt.path}\` on branch \`${wt.branch}\`: ${files.length ? `${files.length} changed file(s), uncommitted, waiting for review` : 'no changes'}.`;
+          doc.result += `\n\nWorktree \`${wt.path}\` on branch \`${wt.branch}\` (from ${wt.base}): ${files.length ? `${files.length} changed file(s), uncommitted, waiting for review` : 'no changes'}.`;
           if (files.length) doc.result += `\n${files.slice(0, 20).map((f) => `- \`${f.trim()}\``).join('\n')}`;
         }
         doc.result += `\n\nFull output (raw, not for downstream agents): ${resultFile}`;
@@ -804,6 +926,14 @@ export class Dispatcher {
       }
       if (parsed.quotaExhausted && doc.failover) {
         doc.log.push(logLine(`attempt ${n}: ${displayName(c)} hit a quota or rate limit ("${parsed.quotaMatch}"); switching to the next open agent`));
+        if (wt && removeIfPristine(wt)) doc.log.push(logLine(`removed the unused worktree ${wt.path}`));
+        writeTask(doc);
+        continue;
+      }
+      if (parsed.capabilityDenied && doc.failover) {
+        // The CLI refused a tool its headless mode cannot grant; another agent may fit. Never retried
+        // with wider permissions on the same agent.
+        doc.log.push(logLine(`attempt ${n}: ${displayName(c)} ${parsed.capabilityDenied}; switching to the next open agent`));
         if (wt && removeIfPristine(wt)) doc.log.push(logLine(`removed the unused worktree ${wt.path}`));
         writeTask(doc);
         continue;
@@ -922,6 +1052,132 @@ export class Dispatcher {
     const d = this.load(id);
     return { status: d.status, summary: d.result || '(no result yet)', task_file: d.file, run_log: d.run_log };
   }
+
+  // ---------------------------------------------------------------- completion signal
+
+  /** Task ids of a plan (from its task files), in plan order. */
+  planTaskIds(planId: string): string[] {
+    if (!ID_RE.test(planId)) throw new Error('invalid plan_id');
+    const ids = scanTasks(this.cfg.paths.tasksDir)
+      .filter((t) => t.plan === planId)
+      .sort((a, b) => a.created.localeCompare(b.created) || a.id.localeCompare(b.id))
+      .map((t) => t.id);
+    if (!ids.length) throw new Error(`plan ${planId} has no task files`);
+    return ids;
+  }
+
+  /**
+   * Wait until every task is terminal (or the timeout passes), then return them. Tasks running in this
+   * process are awaited directly; tasks owned by another dispatcher process are polled from their files.
+   * Hand-off children created meanwhile are included, so one call covers the whole plan.
+   */
+  async waitTasks(ids: string[], timeoutMs: number): Promise<{ docs: TaskDoc[]; done: boolean }> {
+    const end = Date.now() + Math.max(0, timeoutMs);
+    const all = new Set(ids);
+    const collect = (): TaskDoc[] => {
+      for (const t of scanTasks(this.cfg.paths.tasksDir)) if (t.parent && all.has(t.parent)) all.add(t.id);
+      return [...all].map((id) => this.tryLoad(id)).filter(Boolean) as TaskDoc[];
+    };
+    let docs = collect();
+    while (Date.now() < end && docs.some((d) => !TERMINAL.includes(d.status))) {
+      const local = docs.map((d) => this.running.get(d.id)?.promise).filter(Boolean) as Promise<unknown>[];
+      const step = Math.min(Math.max(this.pollMs, 250), end - Date.now());
+      await Promise.race([local.length ? Promise.race(local) : sleep(step), sleep(step)]);
+      docs = collect();
+    }
+    return { docs, done: docs.every((d) => TERMINAL.includes(d.status)) };
+  }
+
+  // ---------------------------------------------------------------- crash recovery
+
+  /**
+   * Find tasks left "running" by a dispatcher process that no longer exists (PC crash, killed server)
+   * and mark them `interrupted`. Nothing is re-run: requeue() does that on request. A live orphaned
+   * agent process recorded for the task is stopped (same image check as cancel).
+   */
+  recoverInterrupted(): TaskDoc[] {
+    const out: TaskDoc[] = [];
+    for (const doc of scanTasks(this.cfg.paths.tasksDir)) {
+      if (doc.status !== 'running' || this.running.has(doc.id) || this.claimedElsewhere(doc.id)) continue;
+      if (!ID_RE.test(doc.id)) continue;
+      const rt = this.readRuntime(doc.id);
+      let note = '';
+      if (rt.childPid && isAlive(rt.childPid)) {
+        const name = processNameOf(rt.childPid);
+        if (!name || !rt.image || rt.image.startsWith(name)) {
+          killTree(rt.childPid);
+          note = `; stopped the orphaned ${rt.agent ?? 'agent'} process ${rt.childPid}`;
+        }
+      }
+      const attempt = rt.attempt ? `attempt ${rt.attempt} (${rt.agent ?? doc.agent})` : 'the run';
+      doc.result =
+        `INTERRUPTED: the dispatcher process ended while ${attempt} was running (PC crash, restart or killed server). No result was recorded. ` +
+        `Partial output, if any: ${this.runDir(doc.id)}.` +
+        (doc.mode === 'write-in-worktree' && doc.worktree ? ` The worktree ${doc.worktree} may hold partial edits: review it before a re-run.` : '') +
+        ` Re-queue with requeue_task${doc.mode === 'write-in-worktree' ? ' (allow_write_rerun: true; a fresh worktree is created)' : ''}.`;
+      this.releaseClaim(doc.id);
+      out.push(this.finish(doc, 'interrupted', `dispatcher process gone (owner pid ${rt.ownerPid ?? 'unknown'})${note}`));
+    }
+    return out;
+  }
+
+  /**
+   * Put an interrupted, failed, timed-out or cancelled task back in the queue and start it (and the
+   * queued tasks that depend on it). A write task is re-run only with allowWriteRerun: never silently.
+   */
+  requeue(id: string, opts: { allowWriteRerun?: boolean; run?: boolean } = {}): { doc: TaskDoc; started: string[] } {
+    const doc = this.load(id);
+    if (this.running.has(id) || this.claimedElsewhere(id)) throw new Error(`${id} is running; cancel it first`);
+    if (!['interrupted', 'failed', 'timeout', 'cancelled'].includes(doc.status)) throw new Error(`${id} is ${doc.status}; only interrupted, failed, timeout or cancelled tasks can be re-queued`);
+    if (doc.mode === 'write-in-worktree' && !opts.allowWriteRerun) {
+      throw new Error(`${id} is a write task: pass allow_write_rerun: true to re-run it in a fresh worktree${doc.worktree ? ` (the old one, ${doc.worktree}, is kept)` : ''}`);
+    }
+    const prev = doc.status;
+    doc.status = 'queued';
+    doc.ended = '';
+    doc.result = '';
+    if (doc.mode === 'write-in-worktree') {
+      doc.branch = '';
+      doc.worktree = '';
+    }
+    try {
+      unlinkSync(join(this.runDir(id), 'cancel'));
+    } catch {}
+    doc.log.push(logLine(`re-queued (was ${prev})`));
+    writeTask(doc);
+    const started: string[] = [];
+    if (opts.run !== false) {
+      this.start(id);
+      started.push(id);
+      for (const dep of scanTasks(this.cfg.paths.tasksDir)) {
+        if (dep.status === 'queued' && dep.depends_on.includes(id) && !this.running.has(dep.id) && !this.claimedElsewhere(dep.id)) {
+          this.start(dep.id);
+          started.push(dep.id);
+        }
+      }
+    }
+    return { doc: this.load(id), started };
+  }
+}
+
+/** Needs used for routing: `files` unless the caller asked only for network (web research). */
+export function needsOf(needs?: string[]): Need[] {
+  const n = (needs ?? []).filter((x): x is Need => NEEDS.includes(x as Need));
+  if (!n.length) return ['files'];
+  if (n.length === 1 && n[0] === 'network') return n;
+  return n.includes('files') ? n : ['files', ...n];
+}
+
+const EXEC_WORDS = /\b(tests?|bun|docker|build|typecheck|tsc|migrat\w*|lint|run the|execute)\b/i;
+
+/**
+ * One prominent line on what this run could execute. Write tasks always get it; read-only tasks only
+ * when the request talks about running things.
+ */
+export function executionStamp(mode: Mode, agent: string, caps: Capabilities, request: string): string {
+  if (mode === 'read-only' && !EXEC_WORDS.test(request)) return '';
+  if (caps.execute) return `EXECUTION: ${agent} could run commands (${caps.note}); trust only the checks its summary lists with results.`;
+  return `NOT EXECUTED: ${agent} could not run builds or tests (${caps.note}). Nothing in this result was executed; run the checks before relying on it.`;
 }
 
 function topoOrder(tasks: PlanTaskSpec[]): PlanTaskSpec[] {
@@ -944,12 +1200,15 @@ export function renderPlanTable(rows: PlanRow[], statuses: AgentStatus[]): strin
     '| # | Sub-task | Weight | Agent (model) | Mode | Depends on | Notes |',
     '| :--- | :--- | :--- | :--- | :--- | :--- | :--- |',
   ];
+  // A skip that applies to every row (a closed app, a missing CLI) is printed once below the table.
+  const common = rows.length > 1 ? rows[0].skipped.filter((s) => rows.every((r) => r.skipped.includes(s))) : [];
   rows.forEach((r, i) => {
+    const own = r.skipped.filter((s) => !common.includes(s));
     const notes = [
       r.error ? `ERROR: ${r.error}` : '',
-      r.classification ? `why: ${r.classification}` : '',
+      r.classification && !r.classification.startsWith('given by planner') ? `why: ${r.classification}` : '',
       r.fallbacks.length ? `failover: ${r.fallbacks.join(' → ')}` : '',
-      r.skipped.length ? `skipped: ${r.skipped.join('; ')}` : '',
+      own.length ? `skipped: ${own.join('; ')}` : '',
     ]
       .filter(Boolean)
       .join('<br>');
@@ -959,7 +1218,11 @@ export function renderPlanTable(rows: PlanRow[], statuses: AgentStatus[]): strin
   });
   const closed = statuses.filter((s) => s.installed && !s.running).map((s) => s.id);
   const missing = statuses.filter((s) => !s.installed).map((s) => s.id);
-  if (closed.length) lines.push('', `Apps not open (skipped, not launched): ${closed.join(', ')}.`);
+  // "not open" and "not installed" skips are already covered by the two lines below.
+  const extra = common.filter((s) => !/: (app not open|CLI not installed|cursor-agent CLI not installed)/.test(s));
+  if (closed.length || missing.length || extra.length) lines.push('');
+  if (closed.length) lines.push(`Apps not open (skipped, not launched): ${closed.join(', ')}.`);
   if (missing.length) lines.push(`Not installed: ${missing.join(', ')}.`);
+  if (extra.length) lines.push(`Skipped for every row: ${extra.join('; ')}.`);
   return lines.join('\n');
 }

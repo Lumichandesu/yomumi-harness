@@ -339,7 +339,45 @@ fn file_scope(file: Option<&str>) -> &'static str {
 
 pub(crate) fn compact(raw: &[u8], file: Option<&str>, request: &Request) -> Checked<(Value, i32)> {
     let node = parse(raw, file)?;
+    let (mut result, code) = compact_report(node, file, request, Vec::new());
+    result["fileCoverage"] = json!("unverified");
+    Ok((result, code))
+}
+
+pub(crate) fn compact_owned(
+    raw: &[u8],
+    file: &str,
+    request: &Request,
+    summary: super::node_scoped::RunSummary,
+) -> Compared<(Value, i32)> {
+    let node = parse(raw, Some(file)).map_err(|_| "node_report_invalid")?;
+    let c = &node.report.counts;
     let mut problems = Vec::new();
+    if c.tests != summary.tests
+        || c.failures != summary.failed + summary.cancelled
+        || c.skipped != summary.skipped + summary.todo
+        || node.todo != summary.todo
+        || node.cancelled != summary.cancelled
+        || c.errors != 0
+        || c.tests != summary.passed + c.failures + c.skipped
+    {
+        problems.push("node_summary_count_mismatch");
+    }
+    if request.exit != Some(i32::from(!summary.success)) {
+        problems.push("node_summary_exit_mismatch");
+    }
+    let (mut result, code) = compact_report(node, Some(file), request, problems);
+    result["fileScope"] = json!(if code != 2 { "summary_bound" } else { "unverified" });
+    result["fileCoverage"] = json!(if code != 2 { "verified" } else { "unverified" });
+    Ok((result, code))
+}
+
+fn compact_report(
+    node: NodeReport,
+    file: Option<&str>,
+    request: &Request,
+    mut problems: Vec<&'static str>,
+) -> (Value, i32) {
     if node.file_level > 0 {
         problems.push("file_level_result");
     }
@@ -360,7 +398,7 @@ pub(crate) fn compact(raw: &[u8], file: Option<&str>, request: &Request) -> Chec
         "source": node.duration.source,
         "fourPlaces": four_places(node.duration.ticks),
     });
-    Ok((result, code))
+    (result, code)
 }
 
 fn comparable(r: &NodeReport, exit: i32, reasons: [&'static str; 5]) -> Compared<()> {

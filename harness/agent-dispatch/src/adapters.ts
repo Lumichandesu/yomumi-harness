@@ -36,6 +36,19 @@ export interface ParsedResult {
   costUsd?: number;
   quotaExhausted: boolean;
   quotaMatch?: string;
+  /** The CLI refused a tool this mode does not grant (headless permission denial): another agent may fit. */
+  capabilityDenied?: string;
+}
+
+/** What an agent run can do in a mode. Conservative: anything unverified is false. */
+export interface Capabilities {
+  files: boolean;
+  vault: boolean;
+  write: boolean;
+  execute: boolean;
+  network: boolean;
+  /** One line for the result stamp, e.g. "no command execution (Bash limited to git status/diff/log)". */
+  note: string;
 }
 
 export interface Adapter {
@@ -43,6 +56,7 @@ export interface Adapter {
   verified: boolean;
   /** Can this agent read the Obsidian vault in this mode? Otherwise summaries are inlined. */
   canReadVault(mode: Mode): boolean;
+  capabilities(mode: Mode): Capabilities;
   build(bin: ResolvedBinary, ctx: AdapterContext): Invocation;
   parse(out: RunOutcome, ctx: AdapterContext, inv: Invocation): ParsedResult;
 }
@@ -112,15 +126,33 @@ function lastJsonObject(stdout: string): any | null {
   return null;
 }
 
+/** Test and build commands a write-mode Claude run may execute inside its worktree. */
+export const WRITE_MODE_TEST_COMMANDS = ['npm test', 'npm run test', 'npm ci', 'npm install', 'node --test', 'bun test', 'bun install', 'cargo build', 'cargo test', 'cargo clippy'];
+
+/**
+ * Claude Code permission rule for every file under an absolute directory.
+ * Windows `D:\work\vault` must be written `//d/work/vault/**` (verified 2026-11-28; `//D:/...` is denied).
+ */
+export function claudeAbsRule(dir: string): string {
+  const m = /^([A-Za-z]):[\\/](.*)$/.exec(dir);
+  const rest = (m ? `${m[1].toLowerCase()}/${m[2]}` : dir.replace(/^\/+/, '')).replace(/\\/g, '/').replace(/\/+$/, '');
+  return `//${rest}/**`;
+}
+
 const claude: Adapter = {
   id: 'claude',
   verified: true,
   canReadVault: (mode) => mode === 'read-only',
+  capabilities: (mode) =>
+    mode === 'read-only'
+      ? { files: true, vault: true, write: false, execute: false, network: true, note: 'read-only tools (Read, Glob, Grep, WebSearch, WebFetch); no command execution' }
+      : { files: true, vault: true, write: true, execute: true, network: false, note: 'edits in the worktree; reads (never edits) the vault; Bash limited to git status/diff/log and test/build commands' },
   build(bin, ctx) {
     const common = ['-p', '--output-format', 'json', '--permission-prompts', 'none', '--restricted', '--strict-mcp-config', '--no-session-persistence'];
+    // Read-only runs may research the web: no tool here can write, execute or send data anywhere but a fetch URL.
     const modeArgs =
       ctx.mode === 'read-only'
-        ? ['--permission-mode', 'dontAsk', '--tools', 'Read,Glob,Grep', ...ctx.readDirs.flatMap((d) => ['--add-dir', d])]
+        ? ['--permission-mode', 'dontAsk', '--tools', 'Read,Glob,Grep,WebSearch,WebFetch', '--allowedTools', 'WebSearch', 'WebFetch', ...ctx.readDirs.flatMap((d) => ['--add-dir', d])]
         : [
             '--permission-mode',
             'acceptEdits',
@@ -130,6 +162,9 @@ const claude: Adapter = {
             'Bash(git status:*)',
             'Bash(git diff:*)',
             'Bash(git log:*)',
+            ...WRITE_MODE_TEST_COMMANDS.map((c) => `Bash(${c}:*)`),
+            // Vault notes are context: readable, never editable (no --add-dir, which would also allow edits).
+            ...ctx.readDirs.map((d) => `Read(${claudeAbsRule(d)})`),
           ];
     return {
       command: bin.command,
@@ -157,6 +192,10 @@ const codex: Adapter = {
   id: 'codex',
   verified: true,
   canReadVault: () => true,
+  capabilities: (mode) =>
+    mode === 'read-only'
+      ? { files: true, vault: true, write: false, execute: false, network: false, note: 'read-only sandbox; commands cannot write, so builds and tests are not expected to run' }
+      : { files: true, vault: true, write: true, execute: true, network: false, note: 'workspace-write sandbox: commands may run in the worktree, no network' },
   build(bin, ctx) {
     const last = join(ctx.runDir, 'last-message.txt');
     return {
@@ -210,6 +249,11 @@ const antigravity: Adapter = {
   id: 'antigravity',
   verified: false,
   canReadVault: () => false,
+  // Headless print mode cannot prompt, so reads outside the workspace (cwd) are auto-denied.
+  capabilities: (mode) =>
+    mode === 'read-only'
+      ? { files: true, vault: false, write: false, execute: false, network: false, note: 'plan mode: reads inside cwd only; no command execution' }
+      : { files: true, vault: false, write: true, execute: false, network: false, note: 'accept-edits in a terminal sandbox; command execution unverified, treated as not run' },
   build(bin, ctx) {
     // Go-style flags: every flag must come before the prompt.
     const longPrompt = ctx.promptText.length > MAX_ARG_PROMPT;
@@ -242,7 +286,13 @@ const antigravity: Adapter = {
       text = String(j.result ?? j.response ?? j.text ?? j.output ?? j.message ?? out.stdout);
       isError = !!(j.is_error ?? j.isError ?? j.error) || (typeof j.status === 'string' && j.status.toUpperCase() !== 'SUCCESS');
     }
-    return finalize(out.exitCode === 0 && !isError && text.trim().length > 0, text, `${j?.error ? JSON.stringify(j.error) : ''}\n${out.spawnError ?? ''}\n${tail(out.stderr)}`);
+    // Print mode cannot prompt: a tool that needs a permission is auto-denied and the reply comes back
+    // empty with status SUCCESS (run 261127-135349-3503). Report it as a capability mismatch.
+    const denied: string[] = Array.isArray(j?.denied_actions) ? j.denied_actions.map((d: any) => String(d?.action ?? d?.display_name ?? d)).filter(Boolean) : [];
+    const ok = out.exitCode === 0 && !isError && text.trim().length > 0;
+    const capabilityDenied = !ok && denied.length ? `headless permission denied: ${[...new Set(denied)].join(', ')}` : undefined;
+    const err = `${capabilityDenied ? `${capabilityDenied} (print mode cannot prompt)\n` : ''}${j?.error ? JSON.stringify(j.error) : ''}\n${out.spawnError ?? ''}\n${tail(out.stderr)}`;
+    return finalize(ok, text, err, capabilityDenied ? { capabilityDenied } : {});
   },
 };
 
@@ -250,6 +300,7 @@ const hermes: Adapter = {
   id: 'hermes',
   verified: true,
   canReadVault: () => false,
+  capabilities: (mode) => ({ files: false, vault: false, write: false, execute: false, network: mode === 'read-only', note: 'web and todo tools only; no file access' }),
   build(bin, ctx) {
     // `chat --query-file` + `-Q` answers once and exits. Never `-z/--oneshot` (it forces YOLO approvals)
     // and never `--yolo`. No model or provider: Hermes picks its own free model.
@@ -289,6 +340,7 @@ const cursor: Adapter = {
   id: 'cursor',
   verified: false,
   canReadVault: () => true,
+  capabilities: () => ({ files: true, vault: true, write: false, execute: false, network: false, note: 'print mode without --force: unverified, treated as read-only' }),
   build(bin, ctx) {
     // Without --force, cursor-agent in print mode does not apply writes it was not allowed to make.
     const longPrompt = ctx.promptText.length > MAX_ARG_PROMPT;
