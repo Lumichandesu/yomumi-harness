@@ -16,7 +16,7 @@ import { redactSecrets } from './redact';
 import { AGENTS, detectAgents, processNameOf, resolveBinary, type AgentStatus, type ResolvedBinary } from './registry';
 import { candidateKey, classify, displayName, findDependencyCycle, parseTarget, route, validateTargetModel, type Classification, type RouteResult } from './routing';
 import { killTree, runProcess, type RunOutcome, type RunSpec } from './runner';
-import { appendBoardLine, boardLine, findTaskFile, logLine, readTask, renderTask, scanTasks, taskFileName, writeTask, type TaskDoc } from './taskfile';
+import { appendBoardLine, boardLine, findTaskFile, listNewestTasks, logLine, readTask, renderTask, scanTasks, taskFileName, writeTask, type TaskDoc } from './taskfile';
 import { ID_RE, bangkokTime, isAlive, newId, oneLine, sleep, writeFileAtomic } from './util';
 import { checkBaseRefSyntax, createWorktree, removeIfPristine, resolveBaseRef, worktreeChanges, type Worktree } from './worktree';
 
@@ -162,9 +162,7 @@ export class Dispatcher {
   }
 
   listTasks(limit = 20): TaskDoc[] {
-    return scanTasks(this.cfg.paths.tasksDir)
-      .sort((a, b) => (b.created || '').localeCompare(a.created || ''))
-      .slice(0, limit);
+    return listNewestTasks(this.cfg.paths.tasksDir, limit);
   }
 
   // ---------------------------------------------------------------- validation
