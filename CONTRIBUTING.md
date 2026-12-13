@@ -10,4 +10,4 @@ Small, reproducible changes are welcome. This repo is the evidence layer for Bun
 4. For measurement claims, use the [measurement guide](docs/guide/03-measurement.md). Include the scope and denominator. A failing or skipped check is evidence, not permission to loosen the gate.
 5. Report what passed, what remains unverified, and whether fixture data or real Bun output produced the result. Keep changes reversible and do not claim production coverage from this repo.
 
-Use an issue or PR to propose changes. Start with the expected outcome and how to test it; a short diff with a useful verification receipt is easier to review than a large rewrite.
+Use an issue or PR to propose changes. A security problem is the exception: report it as [SECURITY.md](SECURITY.md) describes, not in a public issue. Start with the expected outcome and how to test it; a short diff with a useful verification receipt is easier to review than a large rewrite.
