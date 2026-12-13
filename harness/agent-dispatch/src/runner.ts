@@ -3,6 +3,7 @@
  * and always kill the whole process tree on exit, timeout or cancel.
  */
 import { spawn, spawnSync } from 'node:child_process';
+import { StringDecoder } from 'node:string_decoder';
 import { isAlive } from './util';
 
 export interface RunSpec {
@@ -66,6 +67,39 @@ function launchTarget(command: string, args: string[]): { file: string; argv: st
   return { file: command, argv: args };
 }
 
+/**
+ * One output stream. A pipe read can end inside a multi-byte character (Thai, Japanese, symbols), so each
+ * read is decoded with a decoder that carries the unfinished bytes over to the next read.
+ * The cap is in bytes: the start is kept up to the cap, cut on a character boundary, and later data is dropped.
+ */
+class Capture {
+  truncated = false;
+  private decoded = '';
+  private bytes = 0;
+  private readonly decoder = new StringDecoder('utf8');
+  constructor(private readonly max: number) {}
+
+  push(chunk: Buffer): void {
+    if (this.truncated) return;
+    const room = this.max - this.bytes;
+    if (chunk.length > room) {
+      this.truncated = true;
+      let end = Math.max(0, room);
+      // Do not keep the first bytes of a character whose remaining bytes fall past the cap.
+      for (let back = 0; back < 3 && end > 0 && (chunk[end]! & 0xc0) === 0x80; back++) end--;
+      chunk = chunk.subarray(0, end);
+    }
+    this.bytes += chunk.length;
+    if (chunk.length) this.decoded += this.decoder.write(chunk);
+  }
+
+  /** The decoded output. Bytes of a character the process never finished become one replacement character. */
+  text(): string {
+    this.decoded += this.decoder.end();
+    return this.decoded;
+  }
+}
+
 export function runProcess(spec: RunSpec, signal?: AbortSignal, terminate: (pid: number) => void = killTree): Promise<RunOutcome> {
   // Do not launch a process to cancel it immediately: it could already have side effects.
   if (signal?.aborted) {
@@ -74,9 +108,8 @@ export function runProcess(spec: RunSpec, signal?: AbortSignal, terminate: (pid:
   const started = Date.now();
   const max = spec.maxOutputBytes ?? 20 * 1024 * 1024;
   return new Promise((resolve) => {
-    let stdout = '';
-    let stderr = '';
-    let truncated = false;
+    const out = new Capture(max);
+    const err = new Capture(max);
     let timedOut = false;
     let cancelled = false;
     let settled = false;
@@ -88,7 +121,7 @@ export function runProcess(spec: RunSpec, signal?: AbortSignal, terminate: (pid:
       clearTimeout(hardStop);
       signal?.removeEventListener('abort', onAbort);
       if (child?.pid && isAlive(child.pid)) killTree(child.pid);
-      resolve({ exitCode, stdout, stderr, timedOut, cancelled, durationMs: Date.now() - started, pid: child?.pid, spawnError, truncated });
+      resolve({ exitCode, stdout: out.text(), stderr: err.text(), timedOut, cancelled, durationMs: Date.now() - started, pid: child?.pid, spawnError, truncated: out.truncated || err.truncated });
     };
     let hardStop: ReturnType<typeof setTimeout> | undefined;
     const stop = (reason: "cancelled" | "timeout") => {
@@ -127,16 +160,8 @@ export function runProcess(spec: RunSpec, signal?: AbortSignal, terminate: (pid:
       else signal.addEventListener('abort', onAbort, { once: true });
     }
     if (child.pid) spec.onSpawn?.(child.pid);
-    const append = (which: 'out' | 'err', chunk: Buffer) => {
-      const s = chunk.toString('utf8');
-      if (which === 'out') {
-        if (stdout.length + s.length > max) truncated = true;
-        else stdout += s;
-      } else if (stderr.length + s.length > max) truncated = true;
-      else stderr += s;
-    };
-    child.stdout?.on('data', (c: Buffer) => append('out', c));
-    child.stderr?.on('data', (c: Buffer) => append('err', c));
+    child.stdout?.on('data', (c: Buffer) => out.push(c));
+    child.stderr?.on('data', (c: Buffer) => err.push(c));
     child.on('error', (e) => finish(null, e.message));
     child.on('close', (code) => finish(code));
     child.stdin?.on('error', () => {});
