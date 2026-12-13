@@ -16,7 +16,7 @@ import { redactSecrets } from './redact';
 import { AGENTS, detectAgents, processNameOf, resolveBinary, type AgentStatus, type ResolvedBinary } from './registry';
 import { candidateKey, classify, displayName, findDependencyCycle, parseTarget, route, validateTargetModel, type Classification, type RouteResult } from './routing';
 import { killTree, runProcess, type RunOutcome, type RunSpec } from './runner';
-import { appendBoardLine, boardLine, findTaskFile, listNewestTasks, logLine, readTask, renderTask, scanTasks, taskFileName, writeTask, type TaskDoc } from './taskfile';
+import { TaskScanMemo, appendBoardLine, boardLine, findTaskFile, listNewestTasks, logLine, readTask, renderTask, scanTasks, taskFileName, writeTask, type TaskDoc } from './taskfile';
 import { ID_RE, bangkokTime, isAlive, newId, oneLine, sleep, writeFileAtomic } from './util';
 import { checkBaseRefSyntax, createWorktree, removeIfPristine, resolveBaseRef, worktreeChanges, type Worktree } from './worktree';
 
@@ -155,6 +155,15 @@ export class Dispatcher {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Re-read a task from the file it was last seen in, without listing the folder. If that file is gone
+   * or no longer holds this task (renamed in Obsidian), the task is looked up again as tryLoad() does.
+   */
+  private reload(id: string, file: string | undefined): TaskDoc | null {
+    const doc = file ? readTask(file) : null;
+    return doc?.id === id ? doc : this.tryLoad(id);
   }
 
   runDir(id: string): string {
@@ -699,9 +708,9 @@ export class Dispatcher {
     } catch {}
   }
 
-  private cancelRequested(id: string): boolean {
+  private cancelRequested(id: string, file?: string): boolean {
     if (existsSync(join(this.runDir(id), 'cancel'))) return true;
-    const doc = this.tryLoad(id);
+    const doc = this.reload(id, file);
     return doc?.status === 'cancelled';
   }
 
@@ -731,11 +740,13 @@ export class Dispatcher {
       this.log(`task ${id} is claimed by another dispatcher process`);
       return this.tryLoad(id);
     }
+    let file: string | undefined;
     const poll = setInterval(() => {
-      if (!ctrl.signal.aborted && this.cancelRequested(id)) ctrl.abort();
+      if (!ctrl.signal.aborted && this.cancelRequested(id, file)) ctrl.abort();
     }, this.pollMs);
     try {
       let doc = this.load(id);
+      file = doc.file;
       if (doc.status !== 'queued') return doc;
       const depFailure = await this.waitForDeps(doc, ctrl.signal);
       doc = this.load(id);
@@ -765,11 +776,13 @@ export class Dispatcher {
 
   private async waitForDeps(doc: TaskDoc, signal: AbortSignal): Promise<string | null> {
     const deadline = Date.now() + 12 * 3600 * 1000;
+    const files = new Map<string, string>();
     while (doc.depends_on.length) {
       let pending = false;
       for (const depId of doc.depends_on) {
-        const dep = this.tryLoad(depId);
+        const dep = this.reload(depId, files.get(depId));
         if (!dep) return `dependency ${depId} not found`;
+        files.set(depId, dep.file);
         if (dep.status === 'done') continue;
         if (TERMINAL.includes(dep.status)) return `dependency ${depId} ended with status ${dep.status}`;
         pending = true;
@@ -1072,9 +1085,17 @@ export class Dispatcher {
   async waitTasks(ids: string[], timeoutMs: number): Promise<{ docs: TaskDoc[]; done: boolean }> {
     const end = Date.now() + Math.max(0, timeoutMs);
     const all = new Set(ids);
+    // Each poll looks for new hand-off children. Unchanged notes are not read again during this wait.
+    const memo = new TaskScanMemo(this.cfg.paths.tasksDir);
     const collect = (): TaskDoc[] => {
-      for (const t of scanTasks(this.cfg.paths.tasksDir)) if (t.parent && all.has(t.parent)) all.add(t.id);
-      return [...all].map((id) => this.tryLoad(id)).filter(Boolean) as TaskDoc[];
+      for (const t of memo.scan()) if (t.parent && all.has(t.parent)) all.add(t.id);
+      const docs: TaskDoc[] = [];
+      for (const id of all) {
+        const file = memo.find(id);
+        const doc = file ? readTask(file) : null;
+        if (doc) docs.push(doc);
+      }
+      return docs;
     };
     let docs = collect();
     while (Date.now() < end && docs.some((d) => !TERMINAL.includes(d.status))) {
