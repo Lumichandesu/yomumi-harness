@@ -2,11 +2,12 @@
   <img src="docs/assets/yomumi-brand.svg" alt="Yomumi logo and wordmark" width="256">
 </p>
 
-<h1 align="center">Yomumi Harness — Rust Test Harness for Bun JUnit XML</h1>
-<p align="center"><strong>Compare Bun test runs without mistaking missing tests for fixes.</strong></p>
+<h1 align="center">Yomumi Harness — Run coding agents together on one PC</h1>
+<p align="center"><strong>Dispatch work to your coding agents. Verify what actually passed.</strong></p>
 <p align="center">Local CLI · Rust · Bun JUnit · <a href="LICENSE">MIT</a></p>
 <p align="center">
-  <a href="#try-it">Try it</a> ·
+  <a href="harness/agent-dispatch/README.md#quick-start">Try the dispatcher</a> ·
+  <a href="#try-it">Try the evidence CLI</a> ·
   <a href="#install">Install</a> ·
   <a href="#use-it-in-your-project">Use in a project</a> ·
   <a href="#results-at-a-glance">Results</a> ·
@@ -16,7 +17,12 @@
 </p>
 <p align="center">English · <a href="README.th.md">ภาษาไทย</a> · <a href="README.ja.md">日本語</a></p>
 
-Yomumi Harness is an open-source Rust CLI for Bun test automation. It validates Bun JUnit XML, compares before/after runs for regressions, and produces compact JSON evidence for developers, CI, and coding agents. Bun answers **“Did this command pass?”** Yomumi Harness adds **“Did we run the intended files, and are the before and after results comparable?”** It keeps the original JUnit report local and hands reviewers or agents a compact JSON result.
+**For solo developers and small teams already using more than one coding agent.** If you juggle Claude Code, Codex, or other agents on the same machine, use the dispatcher to plan and hand off tasks without starting from scratch on each agent.
+
+- **Coordinate agents:** [Try the dispatcher](harness/agent-dispatch/README.md#quick-start). It uses Bun and the agent CLIs you already run. Start with a read-only task.
+- **Check a green test run:** [Try the Rust evidence CLI](#try-it). Replay an example to see how it verifies the intended test scope before you trust the result. You can use it without any coding agent.
+
+The included evidence tool is an open-source Rust CLI for Bun test automation. It validates Bun JUnit XML, compares before/after runs for regressions, and produces compact JSON evidence for developers, CI, and coding agents. Bun answers **“Did this command pass?”** Yomumi Harness adds **“Did we run the intended files, and are the before and after results comparable?”** It keeps the original JUnit report local and hands reviewers or agents a compact JSON result.
 
 ## The wider Yomumi Harness system
 
