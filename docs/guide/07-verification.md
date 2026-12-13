@@ -3,6 +3,7 @@
 | Layer | Question | How to rerun |
 | --- | --- | --- |
 | Rust CLI replay | Can the built tool correctly process saved, actual Bun reports without installing Bun? | `cargo test --locked --test replay`: one fix, green with a skipped case, wrong file scope, a moved failure, and a changed failure signal. |
+| Node report fixtures | Do reports from Node's built-in test runner get the same refusals, and can a Node report pass as Bun evidence? | `cargo test --locked --test node_junit`: a clean run, a failing run, a missing test that is never a fix, an early exit that needs the trusted count, skip and TODO, a crashed file, and a Node report offered as Bun evidence. The reports are saved Node 22 output under [tests/fixtures/node](../../tests/fixtures/node). |
 | Rust parser and cap tests | Do ambiguous or truncated outcomes stay safe? | `cargo test --locked`; verifies retry-marker rejection and retention of a late regression. |
 | Real Bun workflow | Does the result survive an actual runner rather than a hand-built XML example? | [First real run](01-first-run.md) with Bun; observed outcomes are in the [Windows receipt](../evidence/guide-replay-windows.json). |
 | Performance | Is the CLI faster for the same work, not just returning earlier? | [Measurement guide](03-measurement.md); compare outputs before comparing time. |

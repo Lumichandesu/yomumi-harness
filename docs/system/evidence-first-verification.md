@@ -1,6 +1,6 @@
 # Evidence-first verification: how to stop AI agents from claiming tests passed
 
-Evidence-first verification is the rule in the Yomumi Harness that an AI coding agent's "tests pass" is a claim, not a result, until something checks what actually ran. Never turn "unverified" into "pass", never treat "comparable" as "passed", and never let a test that used an in-memory stand-in count as proof of the real database path. The public [`yomumi-evidence`](../../README.md) Rust CLI in this repository applies the rule mechanically to Bun JUnit XML.
+Evidence-first verification is the rule in the Yomumi Harness that an AI coding agent's "tests pass" is a claim, not a result, until something checks what actually ran. Never turn "unverified" into "pass", never treat "comparable" as "passed", and never let a test that used an in-memory stand-in count as proof of the real database path. The public [`yomumi-evidence`](../../README.md) Rust CLI in this repository applies the rule mechanically to Bun JUnit XML, and to JUnit XML from Node's built-in test runner.
 
 [Back to the system overview](README.md)
 
@@ -63,6 +63,9 @@ See also [Verification](../guide/07-verification.md) for what each test layer of
 - `compact` checks one Bun JUnit report against the expected files, an optional pinned test count, and the runner's actual exit.
 - `compare` checks two reports by test identity and execution count before describing fixes, regressions and changed failures.
 - `run-scoped` runs Bun itself, captures its exit and a fresh report, and verifies the scope in one command, with a deadline and with automatic `.env` loading disabled.
+- `run-node-scoped` does the same for exactly one Node test file. It returns a scoped verdict only when Node's per-file event, the test totals, the JUnit totals and the exit code agree.
+
+`compact` and `compare` also read Node test-runner reports (`--node-exit`, `--node-file`). A Node 22 report names no test file, so in that mode the file scope is the caller's declaration and the output says so. See [Node test runner reports](../guide/13-node-junit.md).
 
 Exit `0` is a verified pass for that scope, `1` a verified failure, `2` unverified. Start with [Try it](../../README.md#try-it) or the [field guide](../guide/README.md).
 

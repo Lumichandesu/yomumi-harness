@@ -5,6 +5,8 @@
 | `compact` with scope | `scoped-pass` | `scoped-fail` | `unverified`, or the report/arguments couldn't be validated. |
 | `compact` without scope | Summary only; no verdict | Not a scoped invocation | Report or arguments couldn't be validated. |
 | `compare` | `matched`; inspect changes | Not used | `incomplete`, or inputs couldn't be validated. |
+| `run-scoped` | Scoped pass from the same Bun invocation | Scoped failure | Unverified: the scope, count or exit couldn't be confirmed, or the deadline expired. |
+| `run-node-scoped` | Scoped pass for one Node test file | Scoped failure | Unverified; see [Node test runner reports](13-node-junit.md). |
 
 Node's built-in runner has its own rules and flags; see [Node test runner reports](13-node-junit.md). The rest of this page describes Bun.
 

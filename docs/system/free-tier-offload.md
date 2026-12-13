@@ -89,6 +89,8 @@ API keys come only from per-user environment variables and are never written to 
 
 Each provider entry has a URL, a default model (overridable by environment variable), and a conservative per-minute and per-day request budget set below the provider's published limits. The provider's own 429 still wins. The last entry is a local model server on the same machine, which never sends text off the machine as long as its URL is a loopback address (the script refuses `--provider local` otherwise). It is started and stopped by hand with `local-up` and `local-down`, and the rule to close what you start applies ([Machine load](machine-load.md)).
 
+Since the 2026-12-11 snapshot there is a second local route. With `--provider local` and no local URL or model configured, `ask` starts a `llama-server` on loopback itself, uses it for one request and stops only the process it started. That route calls no cloud provider, and it refuses an occupied port, an unexpected model identity, incomplete output and a second concurrent run. See [Managed local roles](../../harness/free-llm/README.md#managed-local-roles).
+
 The [published script](../../harness/free-llm/freellm.ts) lists the providers and budgets we used on 2026-11-27. Free tiers change often, and the right mix depends on which accounts you have. Choose providers whose terms allow your use, and check what each does with submitted text before sending anything.
 
 ## Failure modes and limits
