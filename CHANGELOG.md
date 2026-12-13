@@ -8,10 +8,13 @@
 
 - `run-node-scoped` runs one Node test file, captures its exit and reports in the same invocation, and returns a scoped verdict only when the file event, test totals, JUnit totals and exit agree. See [Node test runner reports](docs/guide/13-node-junit.md).
 
-### Harness snapshots (2026-12-11)
+### Harness snapshots (2026-12-13 and 2026-12-14)
 
 - `agent-dispatch`: preserve a worktree when Git cannot verify its status or exact base; never treat an error as a clean result.
 - `agent-dispatch`: list tasks without a separate stat for every regular note; defer reading Markdown sections into task objects on large lists. Small lists use the full parser, and edits are visible on the next request without an answer cache.
+
+### Harness snapshots (2026-12-11)
+
 - `agent-dispatch`: `wait_plan` replaces polling; `requeue_task` and the `interrupted` status recover from a dead dispatcher; `needs` routes by what an agent can do in a mode; task templates, word limits and `base_ref`; smaller replies and prompts; a task cancelled while it waits for a slot never starts.
 - `agent-dispatch`: read-only Claude runs may search and fetch the web, and write-mode Claude runs may execute a short list of test and build commands.
 - `agent-dispatch`: opt-in Blender guidance and a receipt script for one verified scene edit on a copy.
@@ -19,6 +22,8 @@
 
 ### Documentation
 
+- README: who the harness is for and how to start, with the dispatcher quick start next to the evidence CLI. The Thai and Japanese landing pages carry the same opening.
+- Docs brought in line with the code on `main`: Node test-runner support is named wherever the evidence CLI is described; the dispatcher pages cover `wait_plan`, `requeue_task`, the `interrupted` status, `needs`, templates, `base_ref`, failover on a headless tool denial and the fail-closed worktree cleanup; the harness READMEs give the current test counts (109 and 32) and snapshot dates. The plan example no longer sends a file task to Hermes, which has no file access. No code changed.
 - Source snapshots of the harness [task dispatcher](harness/agent-dispatch/README.md) and [free-tier offload](harness/free-llm/README.md) under `harness/` (Bun/TypeScript, first published 2026-11-27, cleaned of machine paths and private test data). They are separate from the Rust CLI and do not change it.
 - [Harness system docs](docs/system/README.md): how the wider Yomumi Harness runs several AI coding agents on one PC (task dispatch, model routing, weekly token budget, free-tier offload, agent channel, code-mode MCP gateway, evidence-first verification, machine load, crash recovery), with a glossary, FAQ, category comparison and an architecture diagram. Documentation only; no CLI behavior changed.
 - Thai and Japanese landing pages ([README.th.md](README.th.md), [README.ja.md](README.ja.md)) and a social preview image ([docs/assets/social-preview.png](docs/assets/social-preview.png)).

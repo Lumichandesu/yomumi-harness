@@ -4,7 +4,7 @@
 
 <h1 align="center">Yomumi Harness — Run coding agents together on one PC</h1>
 <p align="center"><strong>Dispatch work to your coding agents. Verify what actually passed.</strong></p>
-<p align="center">Local CLI · Rust · Bun JUnit · <a href="LICENSE">MIT</a></p>
+<p align="center">Local CLI · Rust · Bun and Node JUnit · <a href="LICENSE">MIT</a></p>
 <p align="center">
   <a href="harness/agent-dispatch/README.md#quick-start">Try the dispatcher</a> ·
   <a href="#try-it">Try the evidence CLI</a> ·
@@ -22,7 +22,7 @@
 - **Coordinate agents:** [Try the dispatcher](harness/agent-dispatch/README.md#quick-start). It uses Bun and the agent CLIs you already run. Start with a read-only task.
 - **Check a green test run:** [Try the Rust evidence CLI](#try-it). Replay an example to see how it verifies the intended test scope before you trust the result. You can use it without any coding agent.
 
-The included evidence tool is an open-source Rust CLI for Bun test automation. It validates Bun JUnit XML, compares before/after runs for regressions, and produces compact JSON evidence for developers, CI, and coding agents. Bun answers **“Did this command pass?”** Yomumi Harness adds **“Did we run the intended files, and are the before and after results comparable?”** It keeps the original JUnit report local and hands reviewers or agents a compact JSON result.
+The included evidence tool is an open-source Rust CLI for Bun test automation. It validates Bun JUnit XML, compares before/after runs for regressions, and produces compact JSON evidence for developers, CI, and coding agents. Bun answers **“Did this command pass?”** Yomumi Harness adds **“Did we run the intended files, and are the before and after results comparable?”** It keeps the original JUnit report local and hands reviewers or agents a compact JSON result. It also reads JUnit XML from Node's built-in test runner, with narrower guarantees because a Node report names no test file: see [Node test runner reports](docs/guide/13-node-junit.md).
 
 ## The wider Yomumi Harness system
 
@@ -61,6 +61,14 @@ yomumi-evidence run-scoped --expect-tests 2 --expect-file tests/example.test.ts
 ~~~
 
 Exit `0` is a verified pass for that scope, `1` is a verified test failure, and `2` means unverified. [Runner details](docs/guide/04-reference.md#run-scoped)
+
+For Node's built-in test runner, `run-node-scoped` does the same for exactly one test file per call:
+
+~~~sh
+yomumi-evidence run-node-scoped --expect-file tests/example.test.mjs --expect-tests 3 --timeout-seconds 30
+~~~
+
+The exit codes mean the same. This path was verified with Node 22.23.5 on Windows only. [Node test runner reports](docs/guide/13-node-junit.md)
 
 ### Verify an existing JUnit report
 
@@ -152,6 +160,7 @@ The point is to let an agent decide whether a run is trustworthy and where to lo
 | Review a patch or hand evidence to an agent | [Review recipes and copyable prompts](docs/guide/02-review-recipes.md) |
 | Reproduce a number or check its limitations | [Measurement and evidence ledger](docs/guide/03-measurement.md) |
 | Fix an unverified result without hiding the problem | [Reference and recovery](docs/guide/04-reference.md) |
+| Check a run of Node's built-in test runner | [Node test runner reports](docs/guide/13-node-junit.md) |
 | See exactly what each test layer proves | [Verification guide](docs/guide/07-verification.md) |
 | Wire the JSON into an existing review script | [Integration recipes](docs/guide/08-integrate.md) |
 | Fork for a monorepo, a review gate, or a different runner | [Fork and adapt](docs/guide/06-fork-and-adapt.md) |
@@ -160,7 +169,7 @@ The point is to let an agent decide whether a run is trustworthy and where to lo
 ### When not to use it
 
 - Need line annotations in GitHub or a team dashboard? Use a CI reporter. This tool emits JSON; it does not publish checks.
-- Need full code coverage, arbitrary JUnit support, or an automatic ship decision? This tool only verifies evidence for the observed Bun run. [Fork guide](docs/guide/06-fork-and-adapt.md) explains how to add a runner without relaxing the checks.
+- Need full code coverage, arbitrary JUnit support, or an automatic ship decision? This tool only verifies evidence for the observed Bun run, or for one Node test file. [Fork guide](docs/guide/06-fork-and-adapt.md) explains how to add a runner without relaxing the checks.
 - Need the complete failure details? Keep the raw report and inspect the relevant part locally. The compact summary is a first pass, not a replacement for the original.
 
 ## Who benefits
@@ -173,6 +182,7 @@ The point is to let an agent decide whether a run is trustworthy and where to lo
 
 - **`compact`** groups failures and checks counts, file scope, and Bun’s exit. It does not turn an unscoped report into a pass.
 - **`compare`** checks observed test identities and execution counts before describing fixes, regressions, and changed failures. This is the layer that catches the filtered-run case.
+- **`run-scoped`** and **`run-node-scoped`** start the runner themselves (Bun, or Node for one file), so the exit code and the report come from the same invocation and cannot be mixed up with an older run.
 - **Rust only** for install, replay, and verification on the current branch. Historical comparator source is pinned in the measurement guide for reproducibility.
 
 ### How it compares

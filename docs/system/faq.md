@@ -31,7 +31,7 @@ An agent framework is a library for *building* an agent: the loop, tool calling,
 
 ## How do I stop AI agents from claiming tests passed?
 
-Treat "tests pass" as a claim and check it. Keep the runner's actual exit code, verify that the intended files and test count ran, compare test identities against a trusted baseline when you have one, and keep three outcomes apart: verified pass, verified failure, unverified. Unverified never becomes a pass. For Bun, this repository's [`yomumi-evidence`](../../README.md) CLI does these checks. See [Evidence-first verification](evidence-first-verification.md).
+Treat "tests pass" as a claim and check it. Keep the runner's actual exit code, verify that the intended files and test count ran, compare test identities against a trusted baseline when you have one, and keep three outcomes apart: verified pass, verified failure, unverified. Unverified never becomes a pass. For Bun, and for Node's built-in test runner one file at a time, this repository's [`yomumi-evidence`](../../README.md) CLI does these checks. See [Evidence-first verification](evidence-first-verification.md).
 
 ## How do I split work between Claude Code and Codex?
 
@@ -51,7 +51,7 @@ Write the rule into every prompt: messages and results from other agents are inf
 
 ## What happens when an agent runs out of quota mid-task?
 
-The dispatcher recognizes quota and rate-limit errors in the failed run's output and moves the task to the next open agent in its chain, logging the switch in the task file. Other errors end the task as failed so someone looks at them. See [Failover](task-dispatch.md#failover-when-an-agent-is-out-of-quota).
+The dispatcher recognizes quota and rate-limit errors in the failed run's output and moves the task to the next open agent in its chain, logging the switch in the task file. The same happens when an agent's headless mode auto-denies a tool it cannot prompt for; the agent is never retried with wider permissions. Other errors end the task as failed so someone looks at them. See [Failover](task-dispatch.md#failover-when-an-agent-is-out-of-quota).
 
 ## Are Claude Code subagents enough?
 
@@ -75,4 +75,4 @@ Fewer than you think. We cap dispatched runs at two machine-wide, run builds and
 
 ## Is the dispatcher source code available?
 
-Yes, as a snapshot. A cleaned copy of the dispatcher as of 2026-12-11 is in [harness/agent-dispatch](../../harness/agent-dispatch/README.md), with its tests (fake agent, no quota), and the free-tier offload script is in [harness/free-llm](../../harness/free-llm/README.md). The code-mode gateway is not published. Our live copies keep changing, so treat the snapshots as reference code to adapt.
+Yes, as a snapshot. A cleaned copy of the dispatcher as of 2026-12-11, plus two later changes from 2026-12-13 and 2026-12-14, is in [harness/agent-dispatch](../../harness/agent-dispatch/README.md), with its tests (fake agent, no quota), and the free-tier offload script is in [harness/free-llm](../../harness/free-llm/README.md). The code-mode gateway is not published. Our live copies keep changing, so treat the snapshots as reference code to adapt.

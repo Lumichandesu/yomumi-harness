@@ -31,7 +31,7 @@
 | Keep agents from overwriting each other | Yes: claims board plus one worktree per writer. | No merge automation; a human or reviewing agent merges. |
 | Route by difficulty and cost | Yes: four kinds, ordered chains, weekly budget rule. | No learned router; rules plus the planner's labels. |
 | Keep authority with the human | Yes: owner quote on every task, data-not-approval rule, hard limits. | It cannot verify who wrote a quote; it never unlocks irreversible actions with one. |
-| Check test claims | Yes, for Bun: `yomumi-evidence`. | No coverage measurement, no arbitrary JUnit, no automatic ship decision. |
+| Check test claims | Yes, for Bun and for single Node test files: `yomumi-evidence`. | No coverage measurement, no arbitrary JUnit, no automatic ship decision. |
 | Benchmark a model | No. | Use an eval harness. |
 | Show results in pull requests | No. | Use a CI reporter. |
 
