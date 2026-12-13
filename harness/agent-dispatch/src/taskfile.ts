@@ -185,16 +185,18 @@ export function writeTask(doc: TaskDoc): void {
 
 export function listTaskFiles(tasksDir: string): string[] {
   if (!existsSync(tasksDir)) return [];
-  return readdirSync(tasksDir)
-    .filter((f) => f.toLowerCase().endsWith('.md'))
-    .map((f) => join(tasksDir, f))
-    .filter((p) => {
+  return readdirSync(tasksDir, { withFileTypes: true })
+    .filter((entry) => {
+      if (!entry.name.toLowerCase().endsWith('.md')) return false;
+      if (entry.isFile()) return true;
+      if (!entry.isSymbolicLink()) return false;
       try {
-        return statSync(p).isFile();
+        return statSync(join(tasksDir, entry.name)).isFile();
       } catch {
         return false;
       }
     })
+    .map((entry) => join(tasksDir, entry.name))
     .sort();
 }
 
@@ -205,6 +207,73 @@ export function scanTasks(tasksDir: string): TaskDoc[] {
     if (t) out.push(t);
   }
   return out;
+}
+
+const NEED_FULL_TASK = Symbol('unconfirmed task header');
+const MAX_LIST_RETAINED_BYTES = 8 * 1024 * 1024;
+
+function createdInTaskHeader(content: string): string | null | typeof NEED_FULL_TASK {
+  const start = content.charCodeAt(0) === 0xfeff ? 1 : 0;
+  let bodyStart: number;
+  if (content.startsWith('---\n', start)) bodyStart = start + 4;
+  else if (content.startsWith('---\r\n', start)) bodyStart = start + 5;
+  else return content.length < 5 ? NEED_FULL_TASK : null;
+  const end = content.indexOf('\n---', bodyStart);
+  if (end < 0) return NEED_FULL_TASK;
+  const header = parseFrontmatter(content.slice(0, end + 4))?.data;
+  if (!header || header.type !== TASK_TYPE) return null;
+  const created = header.created;
+  return created === undefined ? '' : typeof created === 'string' ? created : NEED_FULL_TASK;
+}
+
+/** Only for the read-only task list. Read each note once, retaining at most the newest limit
+ * documents and parsing their bodies. Do not use a cross-request cache or alter queue scans. */
+export function listNewestTasks(tasksDir: string, limit: number): TaskDoc[] {
+  const files = listTaskFiles(tasksDir);
+  const fullScan = () => files.flatMap((file) => {
+    const task = readTask(file);
+    return task ? [task] : [];
+  }).sort((a, b) => (b.created || '').localeCompare(a.created || '')).slice(0, limit);
+  if (!Number.isSafeInteger(limit) || limit <= 0 || limit > 100 || files.length < limit * 4) return fullScan();
+  type Entry = { file: string; created: string; content: string; doc?: TaskDoc };
+  const rows: Entry[] = [];
+  let retained = 0;
+  for (const file of files) {
+    try {
+      const content = readFileSync(file).toString('utf8');
+      const header = createdInTaskHeader(content);
+      if (header === null) continue;
+      const doc = header === NEED_FULL_TASK ? parseTask(content, file) : undefined;
+      if (doc === null) continue;
+      const created = header === NEED_FULL_TASK ? doc!.created : header;
+
+      if (rows.length === limit && created.localeCompare(rows.at(-1)!.created) <= 0) continue;
+      let left = 0;
+      let right = rows.length;
+      while (left < right) {
+        const middle = (left + right) >>> 1;
+        if (rows[middle]!.created.localeCompare(created) < 0) right = middle;
+        else left = middle + 1; // filename order for equal timestamps, as in the stable sort
+      }
+      rows.splice(left, 0, { file, created, content, doc });
+      retained += content.length * 2;
+      if (rows.length > limit) retained -= rows.pop()!.content.length * 2;
+      if (retained > MAX_LIST_RETAINED_BYTES) return fullScan();
+    } catch {
+      // As in readTask(), unreadable or unparseable notes do not join the list.
+    }
+  }
+  try {
+    const result: TaskDoc[] = [];
+    for (const row of rows) {
+      const doc = row.doc ?? parseTask(row.content, row.file);
+      if (!doc || doc.created !== row.created) return fullScan();
+      result.push(doc);
+    }
+    return result;
+  } catch {
+    return fullScan();
+  }
 }
 
 export function findTaskFile(tasksDir: string, id: string): string | null {
