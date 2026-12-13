@@ -3,7 +3,7 @@
  * YAML frontmatter holds the state; the body holds the request, the routing plan, a concise
  * result and a short log. Raw output stays in `runs/<id>/` and is only linked.
  */
-import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Mode, Status } from './config';
 import { MODES } from './config';
@@ -276,6 +276,63 @@ export function listNewestTasks(tasksDir: string, limit: number): TaskDoc[] {
   }
 }
 
+/**
+ * Repeated scans of one Tasks folder while a caller waits. A note is read and parsed again only when
+ * its size, modification time or file identity changed, so a poll costs one directory listing and one
+ * stat per note instead of reading every archived task. Only the id and parent of each note are kept;
+ * the tasks being waited for are always re-read in full. One instance serves one wait and is then
+ * dropped: nothing is cached across requests.
+ */
+export class TaskScanMemo {
+  private seen = new Map<string, { mtimeMs: number; size: number; ino: number; id: string | null; parent: string }>();
+  private names: string[] = [];
+  private byId = new Map<string, string>();
+  /** The folder with its trailing separator: `prefix + name` equals `join(tasksDir, name)`. */
+  private readonly prefix: string;
+
+  constructor(private readonly tasksDir: string) {
+    this.prefix = join(tasksDir, 'x').slice(0, -1);
+  }
+
+  /** `id` and `parent` of every task note, in the file order scanTasks() uses. */
+  scan(): { id: string; parent: string }[] {
+    const next: typeof this.seen = new Map();
+    const links: { id: string; parent: string }[] = [];
+    this.names = [];
+    this.byId = new Map();
+    const all = existsSync(this.tasksDir) ? readdirSync(this.tasksDir) : [];
+    for (const name of all.filter((n) => n.toLowerCase().endsWith('.md')).sort()) {
+      const file = this.prefix + name;
+      let entry = this.seen.get(name);
+      try {
+        const st = statSync(file);
+        if (!st.isFile()) continue;
+        if (!entry || entry.mtimeMs !== st.mtimeMs || entry.size !== st.size || entry.ino !== st.ino) {
+          const task = readTask(file);
+          entry = { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, id: task ? task.id : null, parent: task ? task.parent : '' };
+        }
+      } catch {
+        continue;
+      }
+      next.set(name, entry);
+      this.names.push(name);
+      if (entry.id !== null) {
+        links.push({ id: entry.id, parent: entry.parent });
+        if (!this.byId.has(entry.id)) this.byId.set(entry.id, file);
+      }
+    }
+    this.seen = next;
+    return links;
+  }
+
+  /** The file findTaskFile() would return for this id, answered from the last scan. */
+  find(id: string): string | null {
+    const marker = `_${id}_`;
+    const named = this.names.find((name) => name.includes(marker));
+    return named ? this.prefix + named : this.byId.get(id) ?? null;
+  }
+}
+
 export function findTaskFile(tasksDir: string, id: string): string | null {
   const marker = `_${id}_`;
   // Polling a normal task should not stat every archived file in the queue.
@@ -301,8 +358,15 @@ export function findTaskFile(tasksDir: string, id: string): string | null {
 export function appendBoardLine(boardFile: string, line: string): void {
   let prefix = '';
   try {
-    const cur = readFileSync(boardFile, 'utf8');
-    if (cur.length && !cur.endsWith('\n')) prefix = '\n';
+    // Only the last byte decides whether a newline is missing; the board grows with every task.
+    const fd = openSync(boardFile, 'r');
+    try {
+      const size = fstatSync(fd).size;
+      const last = Buffer.alloc(1);
+      if (size > 0 && readSync(fd, last, 0, 1, size - 1) === 1 && last[0] !== 0x0a) prefix = '\n';
+    } finally {
+      closeSync(fd);
+    }
   } catch {}
   appendFileSync(boardFile, `${prefix}${redactSecrets(line)}\n`, 'utf8');
 }

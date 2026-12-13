@@ -12,19 +12,22 @@ export interface BangkokTime {
   compact: string; // 261009-013012
 }
 
+// Built once: constructing a formatter costs far more than formatting, and every log line, board line and
+// task write asks for the time.
+const BANGKOK_FORMAT = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Bangkok',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
 export function bangkokTime(d: Date = new Date()): BangkokTime {
-  const fmt = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Bangkok',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  });
   const p: Record<string, string> = {};
-  for (const part of fmt.formatToParts(d)) p[part.type] = part.value;
+  for (const part of BANGKOK_FORMAT.formatToParts(d)) p[part.type] = part.value;
   const date = `${p.year}-${p.month}-${p.day}`;
   return {
     date,
