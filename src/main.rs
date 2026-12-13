@@ -101,14 +101,18 @@ struct Cluster {
     unknown: usize,
 }
 type CaseKey = [String; 4];
-type Cases = BTreeMap<CaseKey, Vec<Option<String>>>;
+/// Every run of one test identity, and where the report first names it.
+struct Runs {
+    first: usize,
+    results: Vec<Option<String>>,
+}
+type Cases = BTreeMap<CaseKey, Runs>;
 struct Report {
     counts: Counts,
     files: BTreeMap<String, FileCounts>,
     unknown: usize,
     groups: BTreeMap<String, Cluster>,
     cases: Cases,
-    order: Vec<CaseKey>,
 }
 
 fn count_value(n: &str) -> Checked<usize> {
@@ -208,7 +212,6 @@ fn parse(raw: &[u8], delta: bool) -> Checked<Report> {
         unknown: 0,
         groups: BTreeMap::new(),
         cases: BTreeMap::new(),
-        order: Vec::new(),
     };
     for node in root.descendants().filter(|n| tag(*n) == Some("testcase")) {
         let name = attr(node, "name");
@@ -313,12 +316,11 @@ fn parse(raw: &[u8], delta: bool) -> Checked<Report> {
                 name.into(),
                 attr(node, "line").into(),
             ];
+            let first = r.cases.len();
             r.cases
-                .entry(key.clone())
-                .or_insert_with(|| {
-                    r.order.push(key);
-                    Vec::new()
-                })
+                .entry(key)
+                .or_insert_with(|| Runs { first, results: Vec::new() })
+                .results
                 .push(result);
         }
     }
@@ -516,9 +518,18 @@ fn delta(
     }
     let mut changes = Vec::new();
     let mut totals = [0usize; 3];
-    for k in &b_report.order {
-        let x = &a_report.cases[k];
-        let y = &b_report.cases[k];
+    // Both maps now hold the same identities in the same order, so they are read in step
+    // with no lookup. Only an identity that ran more than once or whose runs differ can
+    // change the outcome. Those are handled in the order the after-report first names them.
+    let mut touched = a_report
+        .cases
+        .values()
+        .zip(&b_report.cases)
+        .filter(|(x, (_, y))| x.results.len() != 1 || x.results != y.results)
+        .map(|(x, (k, y))| (y.first, k, &x.results, &y.results))
+        .collect::<Vec<_>>();
+    touched.sort_unstable_by_key(|row| row.0);
+    for (_, k, x, y) in touched {
         if x.len() != y.len() {
             return Err("test_identity_mismatch");
         }
@@ -814,8 +825,8 @@ fn run_scoped(mut args: impl Iterator<Item = String>) -> Compared<(Value, i32)> 
             let observed = parse(&bytes, true).map_err(|_| "bun_report_invalid")?.cases;
             let matches = expected
                 .iter()
-                .map(|(key, runs)| (key, runs.len()))
-                .eq(observed.iter().map(|(key, runs)| (key, runs.len())));
+                .map(|(key, runs)| (key, runs.results.len()))
+                .eq(observed.iter().map(|(key, runs)| (key, runs.results.len())));
             if !matches {
                 evidence["verdict"] = json!("unverified");
                 evidence["problems"] = json!(["baseline_test_identity_mismatch"]);
@@ -938,6 +949,47 @@ fn late_regression_survives_the_detail_cap() {
     let rows = out["changes"].as_array().unwrap();
     assert_eq!(rows.len(), 12);
     assert_eq!(rows.iter().filter(|row| row["change"] == "regression").count(), 1);
+}
+
+/// Changes follow the order of the after-report, not the sorted order of test identities,
+/// and the first identity in that order decides which problem is reported.
+#[test]
+fn changes_and_problems_follow_report_order() {
+    let xml = |cases: &[(&str, &str)]| {
+        let failures = cases.iter().filter(|(_, result)| !result.is_empty()).count();
+        let mut body = format!(r#"<testsuites name="bun test" tests="{}" failures="{failures}" skipped="0"><testsuite>"#, cases.len());
+        for (name, result) in cases {
+            body.push_str(&format!(r#"<testcase name="{name}" file="test.ts">{result}</testcase>"#));
+        }
+        body + "</testsuite></testsuites>"
+    };
+    const FAIL: &str = r#"<failure message="broken"/>"#;
+    const OTHER: &str = r#"<failure message="other"/>"#;
+    let before = xml(&[("a", ""), ("m", FAIL), ("z", FAIL), ("k", "")]);
+    let after = xml(&[("z", OTHER), ("k", ""), ("m", ""), ("a", FAIL)]);
+    let (out, code) = compare(before.as_bytes(), after.as_bytes(), 1, 1, false).unwrap();
+    assert_eq!(code, 0);
+    assert_eq!(out["changeCount"], 3);
+    let labels = out["changes"].as_array().unwrap().iter().map(|row| row["change"].as_str().unwrap()).collect::<Vec<_>>();
+    assert_eq!(labels, ["changed_failure", "fixed", "regression"]);
+    let id = |name: &str| sha(["test.ts", "", name, ""].join("\0"))[..16].to_owned();
+    let ids = out["changes"].as_array().unwrap().iter().map(|row| row["testId"].as_str().unwrap()).collect::<Vec<_>>();
+    assert_eq!(ids, [id("z"), id("m"), id("a")]);
+    let (summary, _) = compare(before.as_bytes(), after.as_bytes(), 1, 1, true).unwrap();
+    assert_eq!(summary["changeCounts"], json!({"fixed":1,"regression":1,"changed_failure":1}));
+
+    // "dup" runs twice with different results and "one" runs once before, twice after.
+    // Whichever the after-report names first decides the reason.
+    let twice = xml(&[("dup", FAIL), ("dup", ""), ("one", "")]);
+    let dup_first = xml(&[("dup", OTHER), ("dup", ""), ("one", "")]);
+    assert_eq!(compare(twice.as_bytes(), dup_first.as_bytes(), 1, 1, false).unwrap_err(), "ambiguous_test_identity");
+    let before = xml(&[("a", FAIL), ("a", ""), ("b", ""), ("b", "")]);
+    let count_first = xml(&[("b", ""), ("a", OTHER), ("a", ""), ("a", "")]);
+    assert_eq!(compare(before.as_bytes(), count_first.as_bytes(), 1, 1, false).unwrap_err(), "test_identity_mismatch");
+    let ambiguous_first = xml(&[("a", OTHER), ("a", ""), ("b", ""), ("a", "")]);
+    assert_eq!(compare(before.as_bytes(), ambiguous_first.as_bytes(), 1, 1, false).unwrap_err(), "test_identity_mismatch");
+    let ambiguous_first = xml(&[("a", OTHER), ("a", ""), ("b", ""), ("b", FAIL)]);
+    assert_eq!(compare(before.as_bytes(), ambiguous_first.as_bytes(), 1, 1, false).unwrap_err(), "ambiguous_test_identity");
 }
 
 #[test]
