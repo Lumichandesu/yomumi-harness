@@ -30,9 +30,9 @@ Crash recovery in the Yomumi Harness assumes the machine, an agent app or a long
 
 ## What the dispatcher does after a crash
 
-- A task that was `running` in a process that died stays `running` in its file until the next dispatcher starts and marks it `interrupted`. Nothing re-runs by itself: `requeue_task` re-runs it deliberately, and a write task needs `allow_write_rerun` and gets a fresh worktree.
+- A task that was `running` in a process that died stays `running` in its file until the next dispatcher starts and marks it `interrupted`. Nothing re-runs by itself: `requeue_task` re-runs it deliberately (it also accepts `failed`, `timeout` and `cancelled` tasks), and a write task needs `allow_write_rerun` and gets a fresh worktree while the old one is kept.
 - A run-slot lock whose process id is gone is reclaimed automatically the next time a slot is needed.
-- An untouched worktree from an abandoned attempt is removed; a worktree with changes or commits is kept for review.
+- An untouched worktree from an abandoned attempt is removed, but only when Git confirms that it is clean and has no commits past its base. A worktree with changes or commits is kept for review, and so is one where either check fails.
 - Raw output up to the crash stays in the task's local run folder.
 
 ## Resuming a multi-agent workflow

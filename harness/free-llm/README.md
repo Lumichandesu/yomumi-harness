@@ -1,6 +1,6 @@
 # freellm: free-tier LLM offload with a local refusal check
 
-freellm is a single-file Bun script from the Yomumi Harness that sends easy, public text chores (summaries, short translations, labels, simple extraction, spelling fixes) to free LLM API tiers instead of paid models. Before anything leaves the machine it refuses text that looks like a secret, a credential, an e-mail address, or a security, sign-in, money or deletion topic (exit 3), then tries each configured provider within a conservative request budget and falls back to a local model. Its output is a draft for the calling agent to check.
+freellm is a small Bun CLI from the Yomumi Harness (one entry script, `freellm.ts`, plus modules for the managed local model and CI receipts) that sends easy, public text chores (summaries, short translations, labels, simple extraction, spelling fixes) to free LLM API tiers instead of paid models. Before anything leaves the machine it refuses text that looks like a secret, a credential, an e-mail address, or a security, sign-in, money or deletion topic (exit 3), then tries each configured provider within a conservative request budget and falls back to a local model. Its output is a draft for the calling agent to check.
 
 Why and how: [Free-tier offload](../../docs/system/free-tier-offload.md). What may and may not be sent: [RUBRIC.md](RUBRIC.md).
 
@@ -64,3 +64,11 @@ This mode is written for our one Windows PC. Set `FREELLM_LLAMA_DIR` (folder wit
 `bun --no-env-file freellm.ts ci-evidence <json-file> <run-id> [exact-step-name]` reads a normalized CI receipt array that you already have. It calls no model and starts no workflow. It keeps `skipped`, `not_listed` and `unknown` apart, and a missing or ambiguous id never falls through to another run. Each receipt has `run_id`, `job_id`, `conclusion` and `steps` as pairs of step name and conclusion.
 
 `ci-evidence --suite <job-evidence-json>` tells a unit suite that ran from one that was skipped because the same tree had already passed. Supply `receipt`, `scopeLines` (a `scope=light|full verified=true|false tree=<sha>` line) and `suiteLines`, all from the same trusted job, and set `CI_SUITE_STEP` and `CI_SUITE_REUSED_LINE` to your workflow's step name and reuse message. This interprets evidence; it does not authenticate logs. A successful step alone stays `unknown`.
+
+## Tests
+
+~~~sh
+bun test
+~~~
+
+32 tests in 9 files at this snapshot. They cover the managed local runner's guards (port, lock, model identity), the bench scoring and the CI receipt reader. They need no API key and no local model, and they do not cover the cloud provider calls or the refusal patterns in `freellm.ts`.
