@@ -10,6 +10,7 @@
 
 ### Harness snapshots (2026-12-11)
 
+- `agent-dispatch`: list tasks without a separate stat for every regular note; defer reading Markdown sections into task objects on large lists. Small lists use the full parser, and edits are visible on the next request without an answer cache.
 - `agent-dispatch`: `wait_plan` replaces polling; `requeue_task` and the `interrupted` status recover from a dead dispatcher; `needs` routes by what an agent can do in a mode; task templates, word limits and `base_ref`; smaller replies and prompts; a task cancelled while it waits for a slot never starts.
 - `agent-dispatch`: read-only Claude runs may search and fetch the web, and write-mode Claude runs may execute a short list of test and build commands.
 - `agent-dispatch`: opt-in Blender guidance and a receipt script for one verified scene edit on a copy.
