@@ -9,7 +9,7 @@
 
 use super::{
     attr, count_value, delta, sha, summarize, tag, xml_text, Checked, Cluster, Compared, Counts,
-    Report, Request, Runner,
+    Report, Request, Runner, Runs,
 };
 use roxmltree::{Document, Node};
 use serde_json::{json, Value};
@@ -127,11 +127,25 @@ fn is_node_root(root: Node<'_, '_>) -> bool {
     tag(root) == Some("testsuites") && root.attributes().next().is_none()
 }
 
+/// The declaration Bun writes. Only this exact text is skipped, never a looser match.
+const DECLARATION: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
+
+/// True when the first tag of the document is `testsuites` with a `name` attribute, as in
+/// every Bun report. Such a root has an attribute, so it is never a Node root, and if the
+/// text is not well formed it is no report at all. Either way `detect` answers false.
+fn names_its_root(text: &str) -> bool {
+    text.strip_prefix(DECLARATION)
+        .unwrap_or(text)
+        .trim_start_matches([' ', '\t', '\r', '\n'])
+        .starts_with("<testsuites name=\"")
+}
+
 pub(crate) fn detect(raw: &[u8]) -> bool {
-    xml_text(raw)
-        .ok()
-        .and_then(|text| Document::parse(text).ok())
-        .is_some_and(|doc| is_node_root(doc.root_element()))
+    let Ok(text) = xml_text(raw) else {
+        return false;
+    };
+    // A Bun report is parsed in full by the Bun path, so it is not parsed here as well.
+    !names_its_root(text) && Document::parse(text).is_ok_and(|doc| is_node_root(doc.root_element()))
 }
 
 /// Suite totals in Node's reporter describe direct children only.
@@ -188,7 +202,6 @@ fn parse(raw: &[u8], file: Option<&str>) -> Checked<NodeReport> {
         unknown: 0,
         groups: BTreeMap::new(),
         cases: BTreeMap::new(),
-        order: Vec::new(),
     };
     let (mut suites, mut skipped, mut todo, mut file_level) = (0, 0, 0, 0);
     for node in root.descendants().filter(|n| n.is_element() && n.id() != root.id()) {
@@ -298,12 +311,11 @@ fn parse(raw: &[u8], file: Option<&str>) -> Checked<NodeReport> {
                 name.into(),
                 attr(node, "classname").into(),
             ];
+            let first = r.cases.len();
             r.cases
-                .entry(key.clone())
-                .or_insert_with(|| {
-                    r.order.push(key);
-                    Vec::new()
-                })
+                .entry(key)
+                .or_insert_with(|| Runs { first, results: Vec::new() })
+                .results
                 .push(result);
         }
     }
@@ -808,5 +820,44 @@ mod tests {
         assert_eq!(diff(bun, &node, [0, 0]), Err("runner_mismatch"));
         assert!(!detect(bun.as_bytes()));
         assert!(super::super::parse(node.as_bytes(), false).is_err());
+    }
+
+    /// The shortcut for Bun reports must answer exactly as a full parse of the root does.
+    #[test]
+    fn the_bun_shortcut_agrees_with_a_full_parse() {
+        let full = |text: &str| {
+            xml_text(text.as_bytes())
+                .ok()
+                .and_then(|text| Document::parse(text).ok())
+                .is_some_and(|doc| is_node_root(doc.root_element()))
+        };
+        let declared = |rest: &str| format!("{DECLARATION}{rest}");
+        let reports = [
+            (declared("\n<testsuites name=\"bun test\" tests=\"1\"><testcase name=\"a\"/></testsuites>"), true, false),
+            (declared("\r\n\t <testsuites name=\"bun test\"/>"), true, false),
+            ("\u{feff} \n<testsuites name=\"\"/>".to_owned(), true, false),
+            // Cut off or malformed after the root name: no report at all.
+            (declared("\n<testsuites name=\"bun test\" tests=\"1\">"), true, false),
+            (declared("\n<testsuites name=\"a\" name=\"b\"/>"), true, false),
+            ("<testsuites name=\"bun test\"/><testsuites/>".to_owned(), true, false),
+            // Not the exact shape: these take the full parse.
+            (declared("\n<testsuites/>"), false, true),
+            (declared("\n<testsuites></testsuites>"), false, true),
+            ("<testsuites xmlns=\"urn:x\"/>".to_owned(), false, full("<testsuites xmlns=\"urn:x\"/>")),
+            ("<testsuites\tname=\"bun test\"/>".to_owned(), false, false),
+            ("<testsuites  name=\"bun test\"/>".to_owned(), false, false),
+            ("<testsuites name='bun test'/>".to_owned(), false, false),
+            ("<!-- <testsuites name=\"bun test\"> --><testsuites/>".to_owned(), false, true),
+            ("<?xml version='1.0' encoding='?><testsuites name=\"x\" '?><testsuites/>".to_owned(), false, full("<?xml version='1.0' encoding='?><testsuites name=\"x\" '?><testsuites/>")),
+            ("<?pi <testsuites name=\"x\" ?><testsuites/>".to_owned(), false, true),
+            ("<testsuitesname=\"x\"/>".to_owned(), false, false),
+            ("<suites name=\"bun test\"/>".to_owned(), false, false),
+            (String::new(), false, false),
+        ];
+        for (text, shortcut, node_root) in &reports {
+            assert_eq!(names_its_root(xml_text(text.as_bytes()).unwrap()), *shortcut, "{text}");
+            assert_eq!(full(text), *node_root, "{text}");
+            assert_eq!(detect(text.as_bytes()), *node_root, "{text}");
+        }
     }
 }
