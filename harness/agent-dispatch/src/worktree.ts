@@ -100,8 +100,11 @@ export function worktreeChanges(path: string, base = DEFAULT_BASE): { status: st
 
 /** Remove a worktree we created only if nothing was changed or committed in it. */
 export function removeIfPristine(wt: Worktree): boolean {
-  const c = worktreeChanges(wt.path, wt.base);
-  if (c.status || c.commitsAhead) return false;
+  // A failed status/base check is not proof of a pristine worktree.
+  const status = git(['status', '--porcelain'], wt.path);
+  if (!status.ok || status.out) return false;
+  const ahead = git(['rev-list', '--count', `${wt.base}..HEAD`], wt.path);
+  if (!ahead.ok || ahead.out !== '0') return false;
   const rm = git(['worktree', 'remove', wt.path], wt.repo);
   if (!rm.ok) return false;
   git(['branch', '-d', wt.branch], wt.repo);
