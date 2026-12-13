@@ -1,6 +1,6 @@
 # Alpha invite send (local only)
 
-Local Bun + TypeScript tool for the 3 Dec 2026 07:00 Asia/Bangkok Alpha invite email. It is **not** part of yomumi-platform and is **not** deployed. Product Marketer runs the real send. Agents do not.
+Local Bun + TypeScript tool for the Alpha invite email. The scheduled slot is 07:00 JST (Asia/Tokyo); the send date is set at registration. It is **not** part of yomumi-platform and is **not** deployed. Product Marketer runs the real send. Agents do not.
 
 Lives on LumiPC under a harness worktree at `tools/alpha-invite-send/`. After merge it will be `D:\Projects\yomumi-harness\tools\alpha-invite-send\`. The Task Scheduler task `Yomumi-Alpha-Invite-Send-2026-12-03` is **registered and Disabled**. Do not enable it, re-register it, or change its current registration in this change. The existing registration still points at the older worktree wrapper (hard-coded confirm-count 35) and would stay wrong until a later, explicit re-registration with `-ConfirmCount` from the new manifest.
 
@@ -81,7 +81,7 @@ Read-only. Prints section headings, layouts, masked codes (letters=`X`, digits=`
 
 The task `Yomumi-Alpha-Invite-Send-2026-12-03` is already registered and **Disabled**. **Do not enable it, re-register it, or change that registration here.**
 
-`scripts/Register-AlphaInviteSendTask.ps1` can create that task for 3 Dec 2026 07:00 Asia/Bangkok (`SE Asia Standard Time`) and **disables** it. It does not embed the key. It now requires `-ConfirmCount` (compute it with `--print-sendable-count` / `-PrintSendableCount`). Only run the register script later, when someone explicitly intends to replace the current registration.
+`scripts/Register-AlphaInviteSendTask.ps1` can create that task for 07:00 JST (Asia/Tokyo). LumiPC is `SE Asia Standard Time` (UTC+7), so the trigger `StartBoundary` is written as `yyyy-MM-ddT07:00:00+09:00` (05:00 local). `-StartAt` is required and is the send date. The script **disables** the task. It does not embed the key. It now requires `-ConfirmCount` (compute it with `--print-sendable-count` / `-PrintSendableCount`). Only run the register script later, when someone explicitly intends to replace the current registration.
 
 ```powershell
 powershell -File scripts\Register-AlphaInviteSendTask.ps1 `

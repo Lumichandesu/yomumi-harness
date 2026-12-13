@@ -36,3 +36,15 @@ describe("scheduled task argument quoting", () => {
     expect(src).toMatch(/'-Wave', \$Wave/);
   });
 });
+
+describe("scheduled task argument escaping", () => {
+  test("escapes dollar and backtick in wave text for PowerShell", () => {
+    const wave = 'W1 $x `tick';
+    const quoted = quoteTaskArg(wave);
+    expect(quoted.startsWith('"')).toBe(true);
+    expect(quoted.endsWith('"')).toBe(true);
+    expect(quoted).toContain("`$x");
+    expect(quoted).toContain("``tick");
+    expect(quoted).not.toContain('\\"');
+  });
+});
