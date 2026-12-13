@@ -16,6 +16,7 @@
   <a href="AGENT-START.md">Agent entry point</a>
 </p>
 <p align="center">English · <a href="README.th.md">ภาษาไทย</a> · <a href="README.ja.md">日本語</a></p>
+<p align="center">From the Yomumi project: <a href="https://yomumi.moe">yomumi.moe</a></p>
 
 **For solo developers and small teams already using more than one coding agent.** If you juggle Claude Code, Codex, or other agents on the same machine, use the dispatcher to plan and hand off tasks without starting from scratch on each agent.
 
@@ -198,8 +199,8 @@ These are role comparisons, not head-to-head speed rankings. The [pstack guide](
 
 ### Contribute
 
-The best first contribution is a **small public-safe case the current tool handles poorly**, with the Bun command, observed verdict, and expected verdict. Try the [contributor checklist](CONTRIBUTING.md) and [verification guide](docs/guide/07-verification.md) before changing the parser. [Open a GitHub issue](https://github.com/Lumichandesu/yomumi-harness/issues/new) if you can share a minimal fixture. Keep private logs and credentials out of issues.
+The best first contribution is a **small public-safe case the current tool handles poorly**, with the Bun command, observed verdict, and expected verdict. Try the [contributor checklist](CONTRIBUTING.md) and [verification guide](docs/guide/07-verification.md) before changing the parser. [Open a GitHub issue](https://github.com/Lumichandesu/yomumi-harness/issues/new) if you can share a minimal fixture. Keep private logs and credentials out of issues. For a security problem, follow [SECURITY.md](SECURITY.md) instead of opening a public issue with the details.
 
 ### Scope and privacy
 
-This is a shareable part of Yomumi, not the product or its internal tool registry. Public cases use the [order and cart fixture](examples/fixture.test.ts), not customer data or production reports. Keep raw reports, revisions, and runner settings local. Summaries omit raw assertion text and logs, but paths and hashes can still be sensitive. The CLI caps each report at 8 MiB and cannot independently establish that two reports came from the same code or environment. [MIT license](LICENSE).
+This is a shareable part of [Yomumi](https://yomumi.moe), not the product or its internal tool registry. Public cases use the [order and cart fixture](examples/fixture.test.ts), not customer data or production reports. Keep raw reports, revisions, and runner settings local. Summaries omit raw assertion text and logs, but paths and hashes can still be sensitive. The CLI caps each report at 8 MiB and cannot independently establish that two reports came from the same code or environment. [MIT license](LICENSE).

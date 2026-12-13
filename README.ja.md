@@ -5,6 +5,7 @@
 <h1 align="center">Yomumi Harness：1台の開発PCで複数の AI コーディングエージェントを動かすハーネス</h1>
 <p align="center"><strong>コーディングエージェントに作業を配り、実際に何が通ったかを検証する。</strong></p>
 <p align="center"><a href="README.md">English</a> · <a href="README.th.md">ภาษาไทย</a> · 日本語</p>
+<p align="center">Yomumi プロジェクトより：<a href="https://yomumi.moe">yomumi.moe</a></p>
 
 **すでに複数のコーディングエージェントを使っている個人開発者や小さなチーム向けです。** 同じマシンで Claude Code や Codex などを使い分けているなら、タスク配布ツールで作業を計画して引き渡せます。エージェントごとに最初から説明し直す必要はありません。
 
@@ -44,4 +45,4 @@ cargo run --release --locked -- compare examples/replay/before.xml examples/repl
 
 ## 範囲とプライバシー
 
-このリポジトリは Yomumi の公開できる一部であり、製品そのものではありません。タスク配布ツールと無料枠オフロードのソースコードは、環境固有の情報を除いたスナップショット（初回公開 2026年11月27日、更新 2026年12月11日。タスク配布ツールは12月13日と14日の修正を含む）として [harness/](harness/README.md) に公開しています。ゲートウェイは非公開です。ライセンスは [MIT](LICENSE) です。
+このリポジトリは [Yomumi](https://yomumi.moe) の公開できる一部であり、製品そのものではありません。タスク配布ツールと無料枠オフロードのソースコードは、環境固有の情報を除いたスナップショット（初回公開 2026年11月27日、更新 2026年12月11日。タスク配布ツールは12月13日と14日の修正を含む）として [harness/](harness/README.md) に公開しています。ゲートウェイは非公開です。ライセンスは [MIT](LICENSE) です。
