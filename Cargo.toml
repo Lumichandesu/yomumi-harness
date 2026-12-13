@@ -8,3 +8,10 @@ publish = false
 roxmltree = "0.21"
 serde_json = "1"
 sha2 = "0.10"
+
+# One optimized unit and no symbol table: a smaller binary that starts and parses faster.
+# Unwinding stays on so a panic still removes the temporary report directory.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
