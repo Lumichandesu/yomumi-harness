@@ -166,6 +166,22 @@ export class Dispatcher {
     return doc?.id === id ? doc : this.tryLoad(id);
   }
 
+  /** Where status() and result() last read each task. A place to look first, never the content. */
+  private seenFiles = new Map<string, string>();
+
+  /**
+   * load() for the read-only status and result calls. Finding a task by id lists the whole Tasks
+   * folder, which is nearly all of what such a call costs, so the file it was last read from is tried
+   * first, as reload() does within a run. The note itself is read again on every call.
+   */
+  private loadSeen(id: string): TaskDoc {
+    const doc = this.reload(id, this.seenFiles.get(id));
+    if (!doc) throw new Error(`Task ${id} not found in ${this.cfg.paths.tasksDir}`);
+    if (this.seenFiles.size >= 4096 && !this.seenFiles.has(id)) this.seenFiles.clear();
+    this.seenFiles.set(id, doc.file);
+    return doc;
+  }
+
   runDir(id: string): string {
     return join(this.cfg.paths.runsDir, id);
   }
@@ -1029,7 +1045,7 @@ export class Dispatcher {
   }
 
   status(id: string): Record<string, unknown> {
-    const d = this.load(id);
+    const d = this.loadSeen(id);
     return {
       id: d.id,
       status: d.status,
@@ -1060,7 +1076,7 @@ export class Dispatcher {
   }
 
   result(id: string): { status: Status; summary: string; task_file: string; run_log: string } {
-    const d = this.load(id);
+    const d = this.loadSeen(id);
     return { status: d.status, summary: d.result || '(no result yet)', task_file: d.file, run_log: d.run_log };
   }
 
