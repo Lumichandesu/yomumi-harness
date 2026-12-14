@@ -16,7 +16,7 @@ import { redactSecrets } from './redact';
 import { AGENTS, detectAgents, processNameOf, resolveBinary, type AgentStatus, type ResolvedBinary } from './registry';
 import { candidateKey, classify, displayName, findDependencyCycle, parseTarget, route, validateTargetModel, type Classification, type RouteResult } from './routing';
 import { killTree, runProcess, type RunOutcome, type RunSpec } from './runner';
-import { TaskScanMemo, appendBoardLine, boardLine, findTaskFile, listNewestTasks, logLine, readTask, renderTask, scanTasks, taskFileName, writeTask, type TaskDoc } from './taskfile';
+import { TaskScanMemo, appendBoardLine, boardLine, findTaskFile, listNewestTasks, logLine, readTask, renderTask, scanTasks, taskFileName, writeTask, type TaskDoc, type TaskLinks } from './taskfile';
 import { ID_RE, bangkokTime, isAlive, newId, oneLine, sleep, writeFileAtomic } from './util';
 import { checkBaseRefSyntax, createWorktree, removeIfPristine, resolveBaseRef, worktreeChanges, type Worktree } from './worktree';
 
@@ -1069,7 +1069,11 @@ export class Dispatcher {
   /** Task ids of a plan (from its task files), in plan order. */
   planTaskIds(planId: string): string[] {
     if (!ID_RE.test(planId)) throw new Error('invalid plan_id');
-    const ids = scanTasks(this.cfg.paths.tasksDir)
+    return this.planOrder(scanTasks(this.cfg.paths.tasksDir), planId);
+  }
+
+  private planOrder(tasks: TaskLinks[], planId: string): string[] {
+    const ids = tasks
       .filter((t) => t.plan === planId)
       .sort((a, b) => a.created.localeCompare(b.created) || a.id.localeCompare(b.id))
       .map((t) => t.id);
@@ -1078,17 +1082,28 @@ export class Dispatcher {
   }
 
   /**
+   * waitTasks() for the tasks of a plan. The plan's ids come from the scan the wait starts with, so the
+   * Tasks folder is read once, not once in full for the ids and again for the first poll.
+   */
+  async waitPlan(planId: string, timeoutMs: number): Promise<{ docs: TaskDoc[]; done: boolean }> {
+    if (!ID_RE.test(planId)) throw new Error('invalid plan_id');
+    const memo = new TaskScanMemo(this.cfg.paths.tasksDir);
+    const links = memo.scan();
+    return this.waitTasks(this.planOrder(links, planId), timeoutMs, { memo, links });
+  }
+
+  /**
    * Wait until every task is terminal (or the timeout passes), then return them. Tasks running in this
    * process are awaited directly; tasks owned by another dispatcher process are polled from their files.
    * Hand-off children created meanwhile are included, so one call covers the whole plan.
    */
-  async waitTasks(ids: string[], timeoutMs: number): Promise<{ docs: TaskDoc[]; done: boolean }> {
+  async waitTasks(ids: string[], timeoutMs: number, first?: { memo: TaskScanMemo; links: TaskLinks[] }): Promise<{ docs: TaskDoc[]; done: boolean }> {
     const end = Date.now() + Math.max(0, timeoutMs);
     const all = new Set(ids);
     // Each poll looks for new hand-off children. Unchanged notes are not read again during this wait.
-    const memo = new TaskScanMemo(this.cfg.paths.tasksDir);
-    const collect = (): TaskDoc[] => {
-      for (const t of memo.scan()) if (t.parent && all.has(t.parent)) all.add(t.id);
+    const memo = first?.memo ?? new TaskScanMemo(this.cfg.paths.tasksDir);
+    const collect = (links = memo.scan()): TaskDoc[] => {
+      for (const t of links) if (t.parent && all.has(t.parent)) all.add(t.id);
       const docs: TaskDoc[] = [];
       for (const id of all) {
         const file = memo.find(id);
@@ -1097,7 +1112,7 @@ export class Dispatcher {
       }
       return docs;
     };
-    let docs = collect();
+    let docs = collect(first?.links);
     while (Date.now() < end && docs.some((d) => !TERMINAL.includes(d.status))) {
       const local = docs.map((d) => this.running.get(d.id)?.promise).filter(Boolean) as Promise<unknown>[];
       const step = Math.min(Math.max(this.pollMs, 250), end - Date.now());
