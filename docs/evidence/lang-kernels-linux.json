@@ -1,0 +1,159 @@
+{
+  "platform": "linux",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores",
+  "rustc": "1.97.0",
+  "g++": "13.3.0 -O3",
+  "clang++": "18.1.3 -O3",
+  "libraries": {
+    "roxmltree": "0.21",
+    "sha2": "0.10",
+    "expat": "2.6.1",
+    "openssl": "3.0.13"
+  },
+  "input": {
+    "report": "synthetic Bun JUnit, 20,000 tests, 200 failures",
+    "bytes": 2565013
+  },
+  "note": "51 runs a step, best of two rounds: the lower minimum and the lower median. `check` values agreed between all three builds.",
+  "steps": {
+    "scan": {
+      "what": "count <testcase tags and add up name bytes with plain loops; identical code in both languages",
+      "rust": {
+        "minNs": 1765819,
+        "medianNs": 1914668,
+        "unit": "byte",
+        "minNsPerUnit": 0.6884,
+        "medianNsPerUnit": 0.7465
+      },
+      "g++": {
+        "minNs": 1124014,
+        "medianNs": 1263044,
+        "unit": "byte",
+        "minNsPerUnit": 0.4382,
+        "medianNsPerUnit": 0.4924
+      },
+      "clang++": {
+        "minNs": 1741706,
+        "medianNs": 1828807,
+        "unit": "byte",
+        "minNsPerUnit": 0.679,
+        "medianNsPerUnit": 0.713
+      }
+    },
+    "xml": {
+      "what": "the same count through an XML library: roxmltree builds a tree (Rust), expat calls back per element (C++)",
+      "rust": {
+        "minNs": 9632748,
+        "medianNs": 10096811,
+        "unit": "byte",
+        "minNsPerUnit": 3.7554,
+        "medianNsPerUnit": 3.9364
+      },
+      "g++": {
+        "minNs": 15621868,
+        "medianNs": 16276495,
+        "unit": "byte",
+        "minNsPerUnit": 6.0904,
+        "medianNsPerUnit": 6.3456
+      },
+      "clang++": {
+        "minNs": 15880240,
+        "medianNs": 16484661,
+        "unit": "byte",
+        "minNsPerUnit": 6.1911,
+        "medianNsPerUnit": 6.4267
+      }
+    },
+    "sha256": {
+      "what": "digest of the whole report: sha2 crate (Rust), OpenSSL EVP (C++)",
+      "rust": {
+        "minNs": 1710855,
+        "medianNs": 1773490,
+        "unit": "byte",
+        "minNsPerUnit": 0.667,
+        "medianNsPerUnit": 0.6914
+      },
+      "g++": {
+        "minNs": 1722523,
+        "medianNs": 1787797,
+        "unit": "byte",
+        "minNsPerUnit": 0.6715,
+        "medianNsPerUnit": 0.697
+      },
+      "clang++": {
+        "minNs": 1714836,
+        "medianNs": 1790787,
+        "unit": "byte",
+        "minNsPerUnit": 0.6685,
+        "medianNsPerUnit": 0.6982
+      }
+    },
+    "map": {
+      "what": "ordered map with four-string keys, 20,000 inserts then a walk: BTreeMap (Rust), std::map (C++)",
+      "rust": {
+        "minNs": 7622486,
+        "medianNs": 8506426,
+        "unit": "key",
+        "minNsPerUnit": 381.1243,
+        "medianNsPerUnit": 425.3213
+      },
+      "g++": {
+        "minNs": 6647782,
+        "medianNs": 7110097,
+        "unit": "key",
+        "minNsPerUnit": 332.3891,
+        "medianNsPerUnit": 355.5048
+      },
+      "clang++": {
+        "minNs": 7000829,
+        "medianNs": 7402729,
+        "unit": "key",
+        "minNsPerUnit": 350.0414,
+        "medianNsPerUnit": 370.1365
+      }
+    }
+  },
+  "processStart": {
+    "what": "posix_spawn to exit, 501 runs, best of two rounds; stdout and stderr to /dev/null",
+    "emptyRust": {
+      "dynamic": {
+        "minNs": 1073711,
+        "medianNs": 1311366
+      },
+      "static": {
+        "minNs": 782911,
+        "medianNs": 989128
+      }
+    },
+    "emptyCpp": {
+      "dynamic": {
+        "minNs": 812100,
+        "medianNs": 1031610
+      },
+      "static": {
+        "minNs": 651099,
+        "medianNs": 914555
+      }
+    },
+    "compact 100 tests, 10 failures": {
+      "dynamic": {
+        "minNs": 1393464,
+        "medianNs": 1600664
+      },
+      "static": {
+        "minNs": 987530,
+        "medianNs": 1295537
+      }
+    },
+    "detail 100 tests, 10 failures": {
+      "dynamic": {
+        "minNs": 1434143,
+        "medianNs": 1680885
+      },
+      "static": {
+        "minNs": 1066136,
+        "medianNs": 1269792
+      }
+    }
+  }
+}
