@@ -151,6 +151,43 @@ test('waitPlan reads the folder once and returns what waitTasks returns for the 
   await expect(d.waitPlan('261214-999999-ffff', 0)).rejects.toThrow('plan 261214-999999-ffff has no task files');
 });
 
+test('status and result read the note again each time and follow it when it moves', () => {
+  const dir = join(root, 'seen');
+  const comms = join(dir, 'Agent-Comms');
+  const tasksDir = join(comms, 'Tasks');
+  mkdirSync(tasksDir, { recursive: true });
+  writeFileSync(join(comms, 'README.md'), '# README\n');
+  writeFileSync(join(comms, 'Board.md'), '# Board\n');
+  const cfg = loadConfig({ paths: { home: dir, runsDir: join(dir, 'runs'), commsDir: comms, tasksDir, boardFile: join(comms, 'Board.md'), readmeFile: join(comms, 'README.md') }, readDirs: [], contextNotes: [] });
+  const d = new Dispatcher({ config: cfg, log: () => {}, cacheMs: 0, pollMs: 30 });
+  const T = '261214-110000-aaaa';
+  const first = join(tasksDir, `2026-12-14_${T}_codex.md`);
+  const body = (status: string, result: string) => `${note(T, { status, mode: 'read-only' })}\n## Result\n${result}\n`;
+  writeFileSync(first, body('running', '(pending)'));
+  expect(d.status(T)).toMatchObject({ status: 'running', task_file: first });
+  expect(d.result(T).summary).toBe('(no result yet)');
+  // Changed in place: the next call reads the new content, from the same file.
+  writeFileSync(first, body('done', 'answer one'));
+  expect(d.status(T)).toMatchObject({ status: 'done', task_file: first });
+  expect(d.result(T)).toMatchObject({ status: 'done', summary: 'answer one', task_file: first });
+  // A copy whose name sorts first does not take over a task that is still where it was read.
+  const copy = join(tasksDir, `2026-12-14_${T}_codex 1.md`);
+  writeFileSync(copy, body('running', '(pending)'));
+  expect(d.status(T)).toMatchObject({ status: 'done', task_file: first });
+  unlinkSync(copy);
+  // Renamed in Obsidian: found again by content, then read from its new place.
+  const moved = join(tasksDir, 'moved.md');
+  writeFileSync(moved, body('failed', 'answer two'));
+  unlinkSync(first);
+  expect(d.result(T)).toMatchObject({ status: 'failed', summary: 'answer two', task_file: moved });
+  expect(d.status(T)).toMatchObject({ status: 'failed', task_file: moved });
+  // The file now holds another task: not this one any more.
+  writeFileSync(moved, note('261214-110001-bbbb', { status: 'done' }));
+  expect(() => d.status(T)).toThrow(`Task ${T} not found in ${tasksDir}`);
+  unlinkSync(moved);
+  expect(() => d.result(T)).toThrow(`Task ${T} not found in ${tasksDir}`);
+});
+
 test('bangkokTime keeps its exact shapes with the shared formatter', () => {
   // 2026-12-31 17:00:05 UTC is 2027-01-01 00:00:05 in Bangkok: year rollover and hour 00, not 24.
   expect(bangkokTime(new Date(Date.UTC(2026, 11, 31, 17, 0, 5)))).toEqual({ date: '2027-01-01', time: '00:00', iso: '2027-01-01T00:00:05+07:00', compact: '270101-000005' });
