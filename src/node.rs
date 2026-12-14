@@ -8,8 +8,8 @@
 //! caller, who declares the single test file a report was produced from.
 
 use super::{
-    attr, count_value, delta, sha, summarize, tag, xml_text, Checked, Cluster, Compared, Counts,
-    Report, Request, Runner, Runs,
+    attr, count_value, delta, detail, sha, summarize, tag, xml_text, Checked, Cluster, Compared,
+    Counts, Report, Request, Runner, Runs,
 };
 use roxmltree::{Document, Node};
 use serde_json::{json, Value};
@@ -191,7 +191,20 @@ fn names_a_file(name: &str) -> bool {
 /// `file` is the caller's declaration of the report's origin, already validated.
 fn parse(raw: &[u8], file: Option<&str>) -> Checked<NodeReport> {
     let doc = Document::parse(xml_text(raw)?).map_err(|_| ())?;
-    let root = doc.root_element();
+    parse_root(doc.root_element(), file)
+}
+
+/// The id `compact` gives a Node failure cluster.
+fn cluster_id(kind: &str, message: &str, file: Option<&str>, name: &str) -> String {
+    let key = if message.is_empty() {
+        json!(["failure", kind, file, name])
+    } else {
+        json!(["failure", kind, message])
+    };
+    sha(key.to_string())[..20].to_owned()
+}
+
+fn parse_root(root: Node<'_, '_>, file: Option<&str>) -> Checked<NodeReport> {
     if !is_node_root(root) {
         return Err(());
     }
@@ -260,14 +273,9 @@ fn parse(raw: &[u8], file: Option<&str>) -> Checked<NodeReport> {
         let result = signal.map(|item| {
             let kind = attr(item, "type");
             let message = attr(item, "message");
-            let key = if message.is_empty() {
-                json!(["failure", kind, file, name])
-            } else {
-                json!(["failure", kind, message])
-            };
             let cluster = r
                 .groups
-                .entry(sha(key.to_string())[..20].to_owned())
+                .entry(cluster_id(kind, message, file, name))
                 .or_insert_with(|| Cluster {
                     kind: if matches!(
                         kind,
@@ -347,6 +355,47 @@ fn file_scope(file: Option<&str>) -> &'static str {
     } else {
         "unknown"
     }
+}
+
+/// A page of failures from a Node report. Refuses every report that `compact` refuses.
+pub(crate) fn detail(raw: &[u8], file: Option<&str>, options: &detail::Options) -> Checked<Value> {
+    let doc = Document::parse(xml_text(raw)?).map_err(|_| ())?;
+    let root = doc.root_element();
+    let node = parse_root(root, file)?;
+    let mut page = detail::Page::new(options);
+    for case in root.descendants().filter(|n| tag(*n) == Some("testcase")) {
+        // A skipped or todo test is not a failure, whatever else it carries.
+        if case.children().any(|n| tag(n) == Some("skipped")) {
+            continue;
+        }
+        let Some(item) = case.children().find(|n| tag(*n) == Some("failure")) else {
+            continue;
+        };
+        let (kind, message, name) = (attr(item, "type"), attr(item, "message"), attr(case, "name"));
+        let Some(id) = page.admit(file, || cluster_id(kind, message, file, name)) else {
+            continue;
+        };
+        let count = node.report.groups.get(&id).ok_or(())?.count;
+        let mut path: Vec<_> = case
+            .ancestors()
+            .skip(1)
+            .filter(|n| tag(*n) == Some("testsuite"))
+            .map(|n| attr(n, "name"))
+            .collect();
+        path.reverse();
+        page.push(id, count, detail::Failure {
+            tag: "failure",
+            kind,
+            message,
+            at: vec![json!(path)],
+            class: attr(case, "classname"),
+            name,
+            trace: detail::trace(item, kind, message),
+        });
+    }
+    let mut result = page.finish("yomumi.node-failure-detail", &["suite"], &node.report);
+    result["fileScope"] = json!(file_scope(file));
+    Ok(result)
 }
 
 pub(crate) fn compact(raw: &[u8], file: Option<&str>, request: &Request) -> Checked<(Value, i32)> {
