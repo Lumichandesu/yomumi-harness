@@ -89,7 +89,7 @@ async function main(): Promise<number> {
       return 0;
     }
     case 'wait': {
-      const { docs, done } = await d.waitTasks(d.planTaskIds(need(_[1], 'plan id')), Math.min(3600, Number(f.timeout) || 590) * 1000);
+      const { docs, done } = await d.waitPlan(need(_[1], 'plan id'), Math.min(3600, Number(f.timeout) || 590) * 1000);
       console.log(safeText(renderWait(docs, done, 0)));
       return done ? 0 : 3;
     }

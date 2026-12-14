@@ -14,13 +14,13 @@ const note = (id: string, extra: Record<string, string> = {}) =>
   `---\ntype: agent-task\nid: ${id}\n${Object.entries(extra)
     .map(([k, v]) => `${k}: ${v}\n`)
     .join('')}---\n`;
-const links = (dir: string) => scanTasks(dir).map(({ id, parent }) => ({ id, parent }));
+const links = (dir: string) => scanTasks(dir).map(({ id, parent, plan, created }) => ({ id, parent, plan, created }));
 
 test('the wait scan lists the same tasks and resolves the same files as the full scan', () => {
   const dir = join(root, 'parity');
   mkdirSync(dir);
-  writeFileSync(join(dir, '2026-12-01_261201-010101-aaaa_codex.md'), note('261201-010101-aaaa'));
-  writeFileSync(join(dir, '2026-12-02_261202-020202-bbbb_claude.MD'), note('261202-020202-bbbb', { parent: '261201-010101-aaaa' }));
+  writeFileSync(join(dir, '2026-12-01_261201-010101-aaaa_codex.md'), note('261201-010101-aaaa', { plan: '261201-000000-beef', created: '2026-12-01T01:01:01+07:00' }));
+  writeFileSync(join(dir, '2026-12-02_261202-020202-bbbb_claude.MD'), note('261202-020202-bbbb', { parent: '261201-010101-aaaa', plan: '"261201-000000-beef"', created: '2026-12-02' }));
   // Renamed in Obsidian: found by content. A second copy of the same id sorts later and loses.
   writeFileSync(join(dir, 'renamed.md'), note('261203-030303-cccc', { parent: '261202-020202-bbbb' }));
   writeFileSync(join(dir, 'z-copy.md'), note('261203-030303-cccc'));
@@ -32,7 +32,7 @@ test('the wait scan lists the same tasks and resolves the same files as the full
   // same frontmatter parse as the full scan, without the body.
   writeFileSync(join(dir, 'odd-bom.md'), `\uFEFF${note('261204-040404-dddd', { parent: '261201-010101-aaaa' })}`);
   writeFileSync(join(dir, 'odd-crlf.md'), note('261205-050505-eeee', { parent: '"261204-040404-dddd"' }).replace(/\n/g, '\r\n'));
-  writeFileSync(join(dir, 'odd-values.md'), note('20261206', { parent: '[261201-010101-aaaa, x]' }));
+  writeFileSync(join(dir, 'odd-values.md'), note('20261206', { parent: '[261201-010101-aaaa, x]', plan: '[a, b]', created: '20261206' }));
   writeFileSync(join(dir, 'odd-body.md'), `${note('261207-070707-ffff', { parent: '261205-050505-eeee' })}\n## Goal\nงาน 仕事\n\n## Result\n---\ntype: agent-task\nid: not-this\nparent: nor-this\n---\n`);
   writeFileSync(join(dir, 'odd-open.md'), '---\ntype: agent-task\nid: 261208-080808-0000\n');
   writeFileSync(join(dir, 'odd-type.md'), '---\ntype: note\nid: 261209-090909-1111\n---\n');
@@ -113,6 +113,42 @@ test('waitTasks includes hand-offs that appear while it waits and returns fresh 
   expect(done).toBe(true);
   expect(docs.map((x) => `${x.id} ${x.status}`).sort()).toEqual([`${P} done`, `${C} done`, `${G} done`]);
   expect(d.planTaskIds.bind(d, 'not-an-id')).toThrow('invalid plan_id');
+});
+
+test('waitPlan reads the folder once and returns what waitTasks returns for the plan ids', async () => {
+  const dir = join(root, 'wait-plan');
+  const comms = join(dir, 'Agent-Comms');
+  const tasksDir = join(comms, 'Tasks');
+  mkdirSync(tasksDir, { recursive: true });
+  writeFileSync(join(comms, 'README.md'), '# README\n');
+  writeFileSync(join(comms, 'Board.md'), '# Board\n');
+  const cfg = loadConfig({ paths: { home: dir, runsDir: join(dir, 'runs'), commsDir: comms, tasksDir, boardFile: join(comms, 'Board.md'), readmeFile: join(comms, 'README.md') }, readDirs: [], contextNotes: [] });
+  const d = new Dispatcher({ config: cfg, log: () => {}, cacheMs: 0, pollMs: 30 });
+  const file = (id: string, who: string) => join(tasksDir, `2026-12-14_${id}_${who}.md`);
+  const X = '261214-090000-beef';
+  const Y = '261214-090001-cafe';
+  // Plan order is by creation time, then id: B before A, though A sorts first by file name.
+  const A = '261214-100000-aaaa';
+  const B = '261214-100001-bbbb';
+  const C = '261214-100002-cccc';
+  const D = '261214-100003-dddd';
+  writeFileSync(file(A, 'codex'), note(A, { plan: X, created: '2026-12-14T10:00:05+07:00', status: 'running', mode: 'read-only' }));
+  writeFileSync(file(B, 'claude'), note(B, { plan: X, created: '2026-12-14T10:00:01+07:00', status: 'done', mode: 'read-only' }));
+  writeFileSync(file(D, 'codex'), note(D, { plan: Y, created: '2026-12-14T10:00:02+07:00', status: 'done', mode: 'read-only' }));
+  for (let i = 0; i < 20; i++) writeFileSync(join(tasksDir, `2026-11-${String(i + 1).padStart(2, '0')}_2611${String(i + 1).padStart(2, '0')}-000000-0000_codex.md`), note(`2611${String(i + 1).padStart(2, '0')}-000000-0000`, { status: 'done' }));
+  expect(d.planTaskIds(X)).toEqual([B, A]);
+  const waiting = d.waitPlan(X, 10_000);
+  await sleep(60);
+  // A hand-off child carries no plan id: it joins the wait through its parent, as in waitTasks.
+  writeFileSync(file(C, 'claude'), note(C, { parent: A, created: '2026-12-14T10:00:09+07:00', status: 'done', mode: 'read-only' }));
+  writeFileSync(file(A, 'codex'), note(A, { plan: X, created: '2026-12-14T10:00:05+07:00', status: 'done', mode: 'read-only' }));
+  const { docs, done } = await waiting;
+  expect(done).toBe(true);
+  expect(docs.map((x) => `${x.id} ${x.status}`)).toEqual([`${B} done`, `${A} done`, `${C} done`]);
+  expect(await d.waitPlan(X, 0)).toEqual(await d.waitTasks(d.planTaskIds(X), 0));
+  expect((await d.waitPlan(Y, 0)).docs.map((x) => x.id)).toEqual([D]);
+  await expect(d.waitPlan('not-an-id', 0)).rejects.toThrow('invalid plan_id');
+  await expect(d.waitPlan('261214-999999-ffff', 0)).rejects.toThrow('plan 261214-999999-ffff has no task files');
 });
 
 test('bangkokTime keeps its exact shapes with the shared formatter', () => {

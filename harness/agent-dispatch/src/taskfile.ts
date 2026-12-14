@@ -279,16 +279,19 @@ export function listNewestTasks(tasksDir: string, limit: number): TaskDoc[] {
 /**
  * Repeated scans of one Tasks folder while a caller waits. A note is read and parsed again only when
  * its size, modification time or file identity changed, so a poll costs one directory listing and one
- * stat per note instead of reading every archived task. Only the id and parent of each note are kept;
- * the tasks being waited for are always re-read in full. One instance serves one wait and is then
+ * stat per note instead of reading every archived task. Only the header fields a wait needs are kept
+ * (id, parent, plan, created); the tasks being waited for are always re-read in full. One instance serves one wait and is then
  * dropped: nothing is cached across requests.
  */
-type MemoEntry = { mtimeMs: number; size: number; ino: number; id: string | null; parent: string };
+export type TaskLinks = { id: string; parent: string; plan: string; created: string };
+type MemoEntry = { mtimeMs: number; size: number; ino: number; links: TaskLinks | null };
 
-/** `id` and `parent` as parseTask() reads them, from the same frontmatter parse, without the body. */
-function taskLinks(text: string): { id: string; parent: string } | null {
+/** Header fields as parseTask() reads them, from the same frontmatter parse, without the body. */
+function taskLinks(text: string): TaskLinks | null {
   const fm = parseFrontmatter(text);
-  return fm && fm.data.type === TASK_TYPE ? { id: str(fm.data.id), parent: str(fm.data.parent) } : null;
+  if (!fm || fm.data.type !== TASK_TYPE) return null;
+  const d = fm.data;
+  return { id: str(d.id), parent: str(d.parent), plan: str(d.plan), created: str(d.created) };
 }
 
 /**
@@ -300,13 +303,13 @@ function readLinks(file: string): MemoEntry | null {
   try {
     const st = fstatSync(fd);
     if (!st.isFile()) return null;
-    let links: { id: string; parent: string } | null = null;
+    let links: TaskLinks | null = null;
     try {
       links = taskLinks(readFileSync(fd, 'utf8'));
     } catch {
       // Unreadable: listed, but not a task for this scan, as readTask() treats it.
     }
-    return { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, id: links ? links.id : null, parent: links ? links.parent : '' };
+    return { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, links };
   } finally {
     closeSync(fd);
   }
@@ -323,10 +326,10 @@ export class TaskScanMemo {
     this.prefix = join(tasksDir, 'x').slice(0, -1);
   }
 
-  /** `id` and `parent` of every task note, in the file order scanTasks() uses. */
-  scan(): { id: string; parent: string }[] {
+  /** The header fields of every task note, in the file order scanTasks() uses. */
+  scan(): TaskLinks[] {
     const next: typeof this.seen = new Map();
-    const links: { id: string; parent: string }[] = [];
+    const links: TaskLinks[] = [];
     this.names = [];
     this.byId = new Map();
     const all = existsSync(this.tasksDir) ? readdirSync(this.tasksDir) : [];
@@ -346,9 +349,9 @@ export class TaskScanMemo {
       if (!entry) continue;
       next.set(name, entry);
       this.names.push(name);
-      if (entry.id !== null) {
-        links.push({ id: entry.id, parent: entry.parent });
-        if (!this.byId.has(entry.id)) this.byId.set(entry.id, file);
+      if (entry.links) {
+        links.push(entry.links);
+        if (!this.byId.has(entry.links.id)) this.byId.set(entry.links.id, file);
       }
     }
     this.seen = next;

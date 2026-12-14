@@ -62,4 +62,27 @@ describe('MCP server (stdio JSON-RPC)', () => {
     expect(text).toMatch(/preview_id: \d{6}-\d{6}-[0-9a-f]{4}/);
     expect(text).toContain('**light** (search)');
   });
+
+  test('wait_plan by plan id answers as wait_plan by the same task ids in plan order', async () => {
+    const tasks = join(dir, 'Agent-Comms', 'Tasks');
+    const plan = '261214-090000-beef';
+    const ids = ['261214-100001-bbbb', '261214-100000-aaaa'];
+    ids.forEach((id, i) =>
+      writeFileSync(
+        join(tasks, `2026-12-14_${id}_codex.md`),
+        `---\ntype: agent-task\nid: ${id}\nplan: ${plan}\nkey: t${i + 1}\nagent: codex\nstatus: done\ncreated: 2026-12-14T10:00:0${i}+07:00\n---\n\n## Result\nresult ${i + 1}\n`,
+      ),
+    );
+    const call = async (args: Record<string, unknown>) => (await handle({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'wait_plan', arguments: args } })).result;
+    const byPlan = await call({ plan_id: plan, wait_sec: 0 });
+    expect(byPlan.content[0].text).toStartWith('All 2 task(s) finished.\n- t1: 261214-100001-bbbb done (codex)\n- t2: 261214-100000-aaaa done (codex)');
+    expect(byPlan.content[0].text).toContain('## t2 (done)\nresult 2');
+    expect(byPlan).toEqual(await call({ task_ids: ids, wait_sec: 0 }));
+    const neither = await call({ wait_sec: 0 });
+    expect(neither.isError).toBe(true);
+    expect(neither.content[0].text).toBe('plan_id or task_ids is required.');
+    const missing = await call({ plan_id: '261214-999999-ffff', wait_sec: 0 });
+    expect(missing.isError).toBe(true);
+    expect(missing.content[0].text).toContain('plan 261214-999999-ffff has no task files');
+  });
 });

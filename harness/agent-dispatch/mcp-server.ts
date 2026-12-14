@@ -143,10 +143,11 @@ function text(t: string, isError = false) {
   return { content: [{ type: 'text', text: safeText(t) }], ...(isError ? { isError: true } : {}) };
 }
 
-async function waitAndRender(ids: string[], sec: unknown): Promise<string> {
+/** `target` is a list of task ids, or one plan id. */
+async function waitAndRender(target: string[] | string, sec: unknown): Promise<string> {
   const s = Math.min(MAX_WAIT, Math.max(0, sec === undefined ? MAX_WAIT : Number(sec) || 0));
   const t0 = Date.now();
-  const { docs, done } = await d().waitTasks(ids, s * 1000);
+  const { docs, done } = await (typeof target === 'string' ? d().waitPlan(target, s * 1000) : d().waitTasks(target, s * 1000));
   return renderWait(docs, done, Math.round((Date.now() - t0) / 1000));
 }
 
@@ -172,9 +173,9 @@ export async function callTool(name: string, args: any): Promise<ReturnType<type
       return text(`plan_id: ${r.planId}\n${lines.join('\n')}\nNext: wait_plan with plan_id ${r.planId}.`);
     }
     case 'wait_plan': {
-      const ids = Array.isArray(a.task_ids) && a.task_ids.length ? a.task_ids.map(String) : a.plan_id ? d().planTaskIds(String(a.plan_id)) : [];
-      if (!ids.length) return text('plan_id or task_ids is required.', true);
-      return text(await waitAndRender(ids, a.wait_sec));
+      const ids: string[] | null = Array.isArray(a.task_ids) && a.task_ids.length ? a.task_ids.map(String) : null;
+      if (!ids && !a.plan_id) return text('plan_id or task_ids is required.', true);
+      return text(await waitAndRender(ids ?? String(a.plan_id), a.wait_sec));
     }
     case 'dispatch_task': {
       const doc = d().submitTask(normalizeTask({ from: 'mcp', ...a }), { run: true });
