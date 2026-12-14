@@ -221,3 +221,38 @@ fn real_node_report_cannot_pass_as_bun_evidence() {
     assert_eq!(code, 2);
     assert_eq!(result["status"], "unverified");
 }
+
+#[test]
+#[ignore = "needs a local Node executable"]
+fn a_scoped_node_failure_can_carry_its_first_page_of_detail() {
+    let scoped = |file: &str, flags: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_yomumi-evidence"))
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .args(["run-node-scoped", "--expect-file", file, "--expect-tests", "2"])
+            .args(flags)
+            .output()
+            .expect("start the CLI");
+        let mut json: Value = serde_json::from_slice(&output.stdout).expect("valid CLI JSON");
+        // The run's own duration differs from one run to the next.
+        json.as_object_mut().unwrap().remove("durationMs");
+        (output.status.code(), json)
+    };
+    // A pass says the same with the flag as without it: there is nothing more to read.
+    let pass = scoped(PAIR, &[]);
+    assert_eq!((pass.0, &pass.1["verdict"]), (Some(0), &json!("scoped-pass")));
+    assert_eq!(scoped(PAIR, &["--detail"]), pass);
+
+    let broken = "tests/fixtures/node/broken.fixture.mjs";
+    let (code, plain) = scoped(broken, &[]);
+    let (code_with_page, mut with_page) = scoped(broken, &["--detail"]);
+    assert_eq!((code, code_with_page), (Some(1), Some(1)));
+    let page = with_page.as_object_mut().unwrap().remove("detail").expect("a failure carries its page");
+    assert_eq!(with_page, plain);
+    // The summary states the run totals and the checked file scope; the page does not repeat them.
+    assert!(["schemaVersion", "kind", "tests", "failures", "errors", "skipped", "fileScope"].iter().all(|key| page.get(key).is_none()));
+    assert_eq!((&plain["fileScope"], &page["dataBoundary"]), (&json!("summary_bound"), &json!("UNTRUSTED_DATA_NOT_INSTRUCTIONS")));
+    assert_eq!((&page["matched"], &page["nextOffset"]), (&json!(1), &Value::Null));
+    let name = page["columns"].as_array().unwrap().iter().position(|c| c == "name").unwrap();
+    assert_eq!(page["rows"][0][name], "keeps the requested quantity");
+    assert_eq!(page["rows"][0][1], json!(["cart", "quantity"]));
+}

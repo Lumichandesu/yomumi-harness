@@ -372,7 +372,7 @@ pub(crate) fn detail(raw: &[u8], file: Option<&str>, options: &detail::Options) 
             continue;
         };
         let (kind, message, name) = (attr(item, "type"), attr(item, "message"), attr(case, "name"));
-        let Some(id) = page.admit(file, || cluster_id(kind, message, file, name)) else {
+        let Some(id) = page.admit(file, name, || cluster_id(kind, message, file, name)) else {
             continue;
         };
         let count = node.report.groups.get(&id).ok_or(())?.count;

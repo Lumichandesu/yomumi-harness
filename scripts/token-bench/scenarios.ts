@@ -237,6 +237,27 @@ try {
     whole(page.out);
     for (let next = page.out.nextOffset; next !== null;) { const out = read(["--offset", String(next)]); whole(out); next = out.nextOffset; }
 
+    // The exact read: one failed test asked for by name, as after another run has moved
+    // every offset. It has to state that test whole, and no other test.
+    const failures = scenario.cases.filter((c) => c.fail), picks = Math.min(10, failures.length);
+    const exact = { reads: 0, exact: 0, tokens: 0, ns: [] as number[] };
+    for (const at of new Set(Array.from({ length: picks }, (_, k) => Math.floor(k * failures.length / picks)))) {
+      const asked = failures[at], file = projectFile(asked.file);
+      const args = ["--name", asked.name, ...(file ? ["--file", file] : []), "--text-bytes", String(MAX_TEXT)];
+      const read = call(["detail", path, ...args], Math.min(times, 11)), named = withIds(args), out = read.out;
+      const want = failures.flatMap((c, i) => c.name === asked.name && (!file || projectFile(c.file) === file) ? [i] : []);
+      const stated = out.rows.map((row: any[], k: number) => {
+        const cell = cells(out.columns, row, { class: "", trace: "" }), cause = causeCells(out, cell("cause")), id = named.causes[cell("cause")][0];
+        const said: Record<string, string> = { file: String(cell("file")), line: String(cell("line")), class: cell("class"), name: cell("name"), cause: id, trace: cell("trace") };
+        return Object.entries(said).every(([part, value]) => facts.get(`test ${want[k]} ${part}`) === value)
+          && ["tag", "type", "count", "message"].every((part) => facts.get(`cause ${id} ${part}`) === String(cause(part)));
+      });
+      exact.reads++;
+      exact.exact += Number(out.matched === want.length && out.rows.length === want.length && out.nextOffset === null && out.cut.length === 0 && stated.every(Boolean));
+      exact.tokens += tokens(read.text);
+      exact.ns.push(read.ns[read.ns.length >> 1]);
+    }
+
     const ids = (list: any[], at: (x: any) => string) => new Set(list.map(at));
     const shown = ids(first.out.clusters, (c) => c.id);
     if (![...shown].every((id) => facts.has(`cause ${id} count`))) throw new Error(`cluster ids disagree: ${scenario.name}`);
@@ -248,13 +269,15 @@ try {
       detailFirstPage: { tokens: second, qualityPercent: quality(facts, afterPage), fewerTokensPercent: Number((100 * (1 - second / raw)).toFixed(4)), ...stat(page.ns) },
       detailEverything: { reads: 1 + extra.length, tokens: second + rest, qualityPercent: quality(facts, all), fewerTokensPercent: Number((100 * (1 - (second + rest) / raw)).toFixed(4)) },
       firstPageInOtherEncodings: failed ? encodings(page.out) : undefined,
+      exactName: failed ? { reads: exact.reads, exact: exact.exact, meanTokens: Number((exact.tokens / exact.reads).toFixed(4)),
+        fewerTokensThanFirstPagePercent: Number((100 * (1 - exact.tokens / exact.reads / second)).toFixed(4)), medianNs: exact.ns.sort((x, y) => x - y)[exact.ns.length >> 1] } : undefined,
     };
   });
   const failing = results.filter((r) => r.failed > 0);
   const mean = (pick: (r: (typeof results)[number]) => number, list = results) => Number((list.reduce((s, r) => s + pick(r), 0) / list.length).toFixed(4));
   console.log(JSON.stringify({
     encoding: "o200k_base", tokenizer: "gpt-tokenizer@2.9.0", bun: Bun.version, platform: process.platform, cpu: cpus()[0]?.model, runsPerTiming: runs,
-    note: "Synthetic reports in Bun's JUnit shape. Quality is the share of facts a fixing agent needs (run totals; each cause's element, type, size and message; each failed test's file, line, class, name, cause and trace) that a read states correctly. Times include starting the process.",
+    note: "Synthetic reports in Bun's JUnit shape. Quality is the share of facts a fixing agent needs (run totals; each cause's element, type, size and message; each failed test's file, line, class, name, cause and trace) that a read states correctly. exactName asks for up to 10 failed tests of a scenario by name, and by file where the report names one: a read is exact when it states that test whole and no other test, and its tokens are compared with the first page of the same report. Times include starting the process.",
     summary: {
       scenarios: results.length, withFailures: failing.length,
       compactMeanQualityPercent: mean((r) => r.compact.qualityPercent),
@@ -263,6 +286,9 @@ try {
       everythingMinQualityPercent: Math.min(...results.map((r) => r.detailEverything.qualityPercent)),
       firstPageMeanFewerTokensPercent: mean((r) => r.detailFirstPage.fewerTokensPercent, failing),
       everythingMeanFewerTokensPercent: mean((r) => r.detailEverything.fewerTokensPercent, failing),
+      exactNameReads: failing.reduce((sum, r) => sum + r.exactName!.reads, 0),
+      exactNameExact: failing.reduce((sum, r) => sum + r.exactName!.exact, 0),
+      exactNameMeanFewerTokensThanFirstPagePercent: mean((r) => r.exactName!.fewerTokensThanFirstPagePercent, failing.filter((r) => r.failed > 1)),
     },
     results,
   }, null, 2));

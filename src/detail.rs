@@ -14,6 +14,9 @@ use std::collections::HashMap;
 pub(crate) struct Options {
     pub cluster: Option<String>,
     pub file: Option<String>,
+    /// Only tests with exactly one of these names. A name stays the same from one run to
+    /// the next; an offset points at another test once a failure is fixed.
+    pub names: Vec<String>,
     pub offset: usize,
     pub limit: usize,
     pub text_bytes: usize,
@@ -25,7 +28,7 @@ pub(crate) struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Self { cluster: None, file: None, offset: 0, limit: 200, text_bytes: 4800, page_bytes: 16_000, ids: false }
+        Self { cluster: None, file: None, names: Vec::new(), offset: 0, limit: 200, text_bytes: 4800, page_bytes: 16_000, ids: false }
     }
 }
 
@@ -36,6 +39,8 @@ impl Options {
             && (16..=MAX).contains(&self.text_bytes)
             && (1..=MAX).contains(&self.page_bytes)
             && self.cluster.as_ref().is_none_or(id)
+            && self.names.len() <= 32
+            && self.names.iter().all(|name| !name.is_empty())
     }
 }
 
@@ -106,9 +111,12 @@ impl<'o> Page<'o> {
 
     /// Counts a failure that passes the filters and returns its cause id if it belongs on
     /// this page. The id is only worked out when a filter or the page needs it.
-    pub(crate) fn admit(&mut self, file: Option<&str>, id: impl Fn() -> String) -> Option<String> {
+    pub(crate) fn admit(&mut self, file: Option<&str>, name: &str, id: impl Fn() -> String) -> Option<String> {
         let o = self.options;
         if o.file.as_deref().is_some_and(|want| file != Some(want)) {
+            return None;
+        }
+        if !o.names.is_empty() && !o.names.iter().any(|want| want == name) {
             return None;
         }
         let known = match &o.cluster {
@@ -191,6 +199,17 @@ impl<'o> Page<'o> {
     }
 }
 
+/// A page to carry inside the summary of the same run. The summary already states the run
+/// totals and how the file scope was checked, so the page does not say them again.
+pub(crate) fn nested(mut page: Value) -> Value {
+    if let Some(fields) = page.as_object_mut() {
+        for key in ["schemaVersion", "kind", "tests", "failures", "errors", "skipped", "fileScope"] {
+            fields.remove(key);
+        }
+    }
+    page
+}
+
 /// A page of a Bun report. Refuses every report that `compact` refuses.
 pub(crate) fn bun(raw: &[u8], options: &Options) -> Checked<Value> {
     let doc = Document::parse(xml_text(raw)?).map_err(|_| ())?;
@@ -205,7 +224,7 @@ pub(crate) fn bun(raw: &[u8], options: &Options) -> Checked<Value> {
         let name = attr(case, "name");
         let file = relative_file(attr(case, "file"));
         let id = || cluster_id(typ, kind, cause_text(message), file.as_deref(), name);
-        let Some(id) = page.admit(file.as_deref(), id) else {
+        let Some(id) = page.admit(file.as_deref(), name, id) else {
             continue;
         };
         let count = report.groups.get(&id).ok_or(())?.count;
@@ -312,6 +331,17 @@ mod tests {
         assert!(none.get("columns").is_none() && none.get("dataBoundary").is_none());
         let past = page(&raw, |o| o.offset = 500);
         assert_eq!((&past["rows"], &past["nextOffset"]), (&json!([]), &Value::Null));
+
+        // By name: exactly the named tests, whatever their place in the report, and no near match.
+        for (index, case) in cases.iter().enumerate() {
+            let one = page(&raw, |o| o.names = vec![case.1.to_owned()]);
+            assert_eq!((&one["matched"], &one["nextOffset"]), (&json!(1), &Value::Null), "{}", case.1);
+            assert_eq!(one["rows"], page(&raw, |o| (o.offset, o.limit) = (index, 1))["rows"]);
+        }
+        let some = page(&raw, |o| o.names = vec!["case 21".into(), "case 2".into(), "case 21".into(), "case".into(), "Case 2".into()]);
+        assert_eq!(some["rows"].as_array().unwrap().iter().map(|row| row[3].as_str().unwrap()).collect::<Vec<_>>(), ["case 2", "case 21"]);
+        let scoped = page(&raw, |o| (o.names, o.file) = (vec!["case 2".into(), "case 3".into()], Some("b.test.ts".into())));
+        assert_eq!((&scoped["matched"], &scoped["rows"][0][3]), (&json!(1), &json!("case 3")));
     }
 
     #[test]
@@ -329,7 +359,8 @@ mod tests {
     fn a_report_the_first_read_refuses_gives_no_page() {
         let wrong_total = String::from_utf8(report(&[("a.test.ts", "one", BROKEN)])).unwrap().replace(r#"failures="1""#, r#"failures="0""#);
         assert!(bun(wrong_total.as_bytes(), &Options::default()).is_err());
-        let bad: [fn(&mut Options); 5] = [|o| o.limit = 0, |o| o.limit = 201, |o| o.text_bytes = 15, |o| o.page_bytes = 0, |o| o.cluster = Some("XYZ".into())];
+        let bad: [fn(&mut Options); 7] = [|o| o.limit = 0, |o| o.limit = 201, |o| o.text_bytes = 15, |o| o.page_bytes = 0, |o| o.cluster = Some("XYZ".into()),
+            |o| o.names = vec![String::new()], |o| o.names = vec!["x".into(); 33]];
         for bad in bad {
             let mut options = Options::default();
             bad(&mut options);
