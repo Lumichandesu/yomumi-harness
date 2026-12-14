@@ -28,8 +28,11 @@ const PATTERNS: [RegExp, string | ((m: string, ...g: string[]) => string)][] = [
   // Authorization headers.
   [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{12,}/g, (_m, kind) => `${kind} ${R}`],
   // key = value / key: value / "key": "value" for secret-looking key names.
+  // The lookbehind only refuses to start a match in the middle of a run of name characters. Such a start is
+  // never the leftmost match (the same match is found from the start of the run), and without it every
+  // position of a long unbroken run (hex, base64url, a row of dots) rescans the rest of that run.
   [
-    /((?:["']?)[A-Za-z0-9_.-]*(?:password|passwd|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|auth[_-]?key|credential|session[_-]?key|database_url|connection[_-]?string)[A-Za-z0-9_.-]*["']?\s*[:=]\s*)(["']?)(?![0-9]+(?:["',;}\s]|$))([^\s"',;}{]{6,})(["']?)/gi,
+    /((?:["']?)(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]*(?:password|passwd|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|auth[_-]?key|credential|session[_-]?key|database_url|connection[_-]?string)[A-Za-z0-9_.-]*["']?\s*[:=]\s*)(["']?)(?![0-9]+(?:["',;}\s]|$))([^\s"',;}{]{6,})(["']?)/gi,
     (_m, lead, q1, _value, q2) => `${lead}${q1}${R}${q2}`,
   ],
 ];
