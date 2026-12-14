@@ -277,7 +277,7 @@ try {
   const mean = (pick: (r: (typeof results)[number]) => number, list = results) => Number((list.reduce((s, r) => s + pick(r), 0) / list.length).toFixed(4));
   console.log(JSON.stringify({
     encoding: "o200k_base", tokenizer: "gpt-tokenizer@2.9.0", bun: Bun.version, platform: process.platform, cpu: cpus()[0]?.model, runsPerTiming: runs,
-    note: "Synthetic reports in Bun's JUnit shape. Quality is the share of facts a fixing agent needs (run totals; each cause's element, type, size and message; each failed test's file, line, class, name, cause and trace) that a read states correctly. exactName asks for up to 10 failed tests of a scenario by name, and by file where the report names one: a read is exact when it states that test whole and no other test, and its tokens are compared with the first page of the same report. Times include starting the process.",
+    note: "Synthetic reports in Bun's JUnit shape. Quality is the share of facts a fixing agent needs (run totals; each cause's element, type, size and message; each failed test's file, line, class, name, cause and trace) that a read states correctly. exactName asks for up to 10 failed tests of a scenario by name, and by file where the report names one: a read is exact when it states that test whole and no other test, and its tokens are compared with the first page of the same report. A read by name leaves out the run totals, which the read before it stated. Times include starting the process.",
     summary: {
       scenarios: results.length, withFailures: failing.length,
       compactMeanQualityPercent: mean((r) => r.compact.qualityPercent),

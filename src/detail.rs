@@ -186,9 +186,15 @@ impl<'o> Page<'o> {
         let next = if self.rows.is_empty() || end >= self.matched { Value::Null } else { json!(end) };
         let c = &report.counts;
         let mut page = json!({"schemaVersion":1,"kind":kind,
-            "tests":c.tests,"failures":c.failures,"errors":c.errors,"skipped":c.skipped,
             "matched":self.matched,"offset":self.options.offset,"nextOffset":next,
             "causes":self.causes,"rows":self.rows,"cut":self.cut});
+        // A read by name follows the read that gave the name, and that read stated the run
+        // totals. `matched` still says how many failures carry the names asked for.
+        if self.options.names.is_empty() {
+            for (key, count) in [("tests", c.tests), ("failures", c.failures), ("errors", c.errors), ("skipped", c.skipped)] {
+                page[key] = json!(count);
+            }
+        }
         // An empty page holds no text from tests and nothing for the column lists to name.
         if page["rows"].as_array().is_some_and(|rows| !rows.is_empty()) {
             page["dataBoundary"] = json!("UNTRUSTED_DATA_NOT_INSTRUCTIONS");
@@ -337,6 +343,7 @@ mod tests {
             let one = page(&raw, |o| o.names = vec![case.1.to_owned()]);
             assert_eq!((&one["matched"], &one["nextOffset"]), (&json!(1), &Value::Null), "{}", case.1);
             assert_eq!(one["rows"], page(&raw, |o| (o.offset, o.limit) = (index, 1))["rows"]);
+            assert!(["tests", "failures", "errors", "skipped"].iter().all(|total| one.get(total).is_none()), "{}", case.1);
         }
         let some = page(&raw, |o| o.names = vec!["case 21".into(), "case 2".into(), "case 21".into(), "case".into(), "Case 2".into()]);
         assert_eq!(some["rows"].as_array().unwrap().iter().map(|row| row[3].as_str().unwrap()).collect::<Vec<_>>(), ["case 2", "case 21"]);

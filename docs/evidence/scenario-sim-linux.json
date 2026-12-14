@@ -5,7 +5,7 @@
   "platform": "linux",
   "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
   "runsPerTiming": 31,
-  "note": "Synthetic reports in Bun's JUnit shape. Quality is the share of facts a fixing agent needs (run totals; each cause's element, type, size and message; each failed test's file, line, class, name, cause and trace) that a read states correctly. exactName asks for up to 10 failed tests of a scenario by name, and by file where the report names one: a read is exact when it states that test whole and no other test, and its tokens are compared with the first page of the same report. Times include starting the process.",
+  "note": "Synthetic reports in Bun's JUnit shape. Quality is the share of facts a fixing agent needs (run totals; each cause's element, type, size and message; each failed test's file, line, class, name, cause and trace) that a read states correctly. exactName asks for up to 10 failed tests of a scenario by name, and by file where the report names one: a read is exact when it states that test whole and no other test, and its tokens are compared with the first page of the same report. A read by name leaves out the run totals, which the read before it stated. Times include starting the process.",
   "summary": {
     "scenarios": 27,
     "withFailures": 24,
@@ -17,7 +17,7 @@
     "everythingMeanFewerTokensPercent": 82.5904,
     "exactNameReads": 165,
     "exactNameExact": 165,
-    "exactNameMeanFewerTokensThanFirstPagePercent": 70.7548
+    "exactNameMeanFewerTokensThanFirstPagePercent": 74.0959
   },
   "results": [
     {
@@ -32,17 +32,17 @@
       "compact": {
         "tokens": 112,
         "qualityPercent": 100,
-        "medianNs": 1469482,
-        "minNs": 1322838,
-        "medianMs": 1.4695
+        "medianNs": 1618654,
+        "minNs": 1381922,
+        "medianMs": 1.6187
       },
       "detailFirstPage": {
         "tokens": 58,
         "qualityPercent": 100,
         "fewerTokensPercent": 59.1549,
-        "medianNs": 1520773,
-        "minNs": 1359167,
-        "medianMs": 1.5208
+        "medianNs": 1606153,
+        "minNs": 1313811,
+        "medianMs": 1.6062
       },
       "detailEverything": {
         "reads": 1,
@@ -63,17 +63,17 @@
       "compact": {
         "tokens": 112,
         "qualityPercent": 100,
-        "medianNs": 1490604,
-        "minNs": 1369407,
-        "medianMs": 1.4906
+        "medianNs": 1766900,
+        "minNs": 1432577,
+        "medianMs": 1.7669
       },
       "detailFirstPage": {
         "tokens": 58,
         "qualityPercent": 100,
         "fewerTokensPercent": 98.5861,
-        "medianNs": 1623734,
-        "minNs": 1398847,
-        "medianMs": 1.6237
+        "medianNs": 1889313,
+        "minNs": 1419580,
+        "medianMs": 1.8893
       },
       "detailEverything": {
         "reads": 1,
@@ -94,17 +94,17 @@
       "compact": {
         "tokens": 113,
         "qualityPercent": 100,
-        "medianNs": 13091157,
-        "minNs": 11963682,
-        "medianMs": 13.0912
+        "medianNs": 13155330,
+        "minNs": 11619420,
+        "medianMs": 13.1553
       },
       "detailFirstPage": {
         "tokens": 59,
         "qualityPercent": 100,
         "fewerTokensPercent": 99.9877,
-        "medianNs": 13308529,
-        "minNs": 12187386,
-        "medianMs": 13.3085
+        "medianNs": 13007827,
+        "minNs": 11966902,
+        "medianMs": 13.0078
       },
       "detailEverything": {
         "reads": 1,
@@ -125,17 +125,17 @@
       "compact": {
         "tokens": 156,
         "qualityPercent": 42.8571,
-        "medianNs": 1662324,
-        "minNs": 1317516,
-        "medianMs": 1.6623
+        "medianNs": 1686584,
+        "minNs": 1329037,
+        "medianMs": 1.6866
       },
       "detailFirstPage": {
         "tokens": 148,
         "qualityPercent": 100,
         "fewerTokensPercent": 35.6522,
-        "medianNs": 1385745,
-        "minNs": 1247325,
-        "medianMs": 1.3857
+        "medianNs": 1470326,
+        "minNs": 1329429,
+        "medianMs": 1.4703
       },
       "detailEverything": {
         "reads": 1,
@@ -150,9 +150,9 @@
       "exactName": {
         "reads": 1,
         "exact": 1,
-        "meanTokens": 148,
-        "fewerTokensThanFirstPagePercent": 0,
-        "medianNs": 1413397
+        "meanTokens": 130,
+        "fewerTokensThanFirstPagePercent": 12.1622,
+        "medianNs": 1471770
       }
     },
     {
@@ -167,17 +167,17 @@
       "compact": {
         "tokens": 156,
         "qualityPercent": 42.8571,
-        "medianNs": 1592607,
-        "minNs": 1423833,
-        "medianMs": 1.5926
+        "medianNs": 1557160,
+        "minNs": 1460621,
+        "medianMs": 1.5572
       },
       "detailFirstPage": {
         "tokens": 148,
         "qualityPercent": 100,
         "fewerTokensPercent": 96.4678,
-        "medianNs": 1515698,
-        "minNs": 1358478,
-        "medianMs": 1.5157
+        "medianNs": 1639366,
+        "minNs": 1477224,
+        "medianMs": 1.6394
       },
       "detailEverything": {
         "reads": 1,
@@ -192,9 +192,9 @@
       "exactName": {
         "reads": 1,
         "exact": 1,
-        "meanTokens": 148,
-        "fewerTokensThanFirstPagePercent": 0,
-        "medianNs": 1507019
+        "meanTokens": 130,
+        "fewerTokensThanFirstPagePercent": 12.1622,
+        "medianNs": 1680120
       }
     },
     {
@@ -209,17 +209,17 @@
       "compact": {
         "tokens": 156,
         "qualityPercent": 8.8235,
-        "medianNs": 1549416,
-        "minNs": 1397057,
-        "medianMs": 1.5494
+        "medianNs": 1972355,
+        "minNs": 1613389,
+        "medianMs": 1.9724
       },
       "detailFirstPage": {
         "tokens": 409,
         "qualityPercent": 100,
         "fewerTokensPercent": 91.7904,
-        "medianNs": 1639511,
-        "minNs": 1498898,
-        "medianMs": 1.6395
+        "medianNs": 1696463,
+        "minNs": 1490785,
+        "medianMs": 1.6965
       },
       "detailEverything": {
         "reads": 1,
@@ -234,9 +234,9 @@
       "exactName": {
         "reads": 10,
         "exact": 10,
-        "meanTokens": 148,
-        "fewerTokensThanFirstPagePercent": 63.8142,
-        "medianNs": 1858714
+        "meanTokens": 130,
+        "fewerTokensThanFirstPagePercent": 68.2152,
+        "medianNs": 1751288
       }
     },
     {
@@ -251,17 +251,17 @@
       "compact": {
         "tokens": 367,
         "qualityPercent": 15.3846,
-        "medianNs": 1766570,
-        "minNs": 1569491,
-        "medianMs": 1.7666
+        "medianNs": 1716484,
+        "minNs": 1581064,
+        "medianMs": 1.7165
       },
       "detailFirstPage": {
         "tokens": 643,
         "qualityPercent": 100,
         "fewerTokensPercent": 87.0935,
-        "medianNs": 1770602,
-        "minNs": 1550395,
-        "medianMs": 1.7706
+        "medianNs": 1706929,
+        "minNs": 1476343,
+        "medianMs": 1.7069
       },
       "detailEverything": {
         "reads": 1,
@@ -276,9 +276,9 @@
       "exactName": {
         "reads": 10,
         "exact": 10,
-        "meanTokens": 148,
-        "fewerTokensThanFirstPagePercent": 76.9829,
-        "medianNs": 1656694
+        "meanTokens": 130,
+        "fewerTokensThanFirstPagePercent": 79.7823,
+        "medianNs": 1894368
       }
     },
     {
@@ -293,17 +293,17 @@
       "compact": {
         "tokens": 262,
         "qualityPercent": 19.2308,
-        "medianNs": 1825520,
-        "minNs": 1423592,
-        "medianMs": 1.8255
+        "medianNs": 2203474,
+        "minNs": 1564376,
+        "medianMs": 2.2035
       },
       "detailFirstPage": {
         "tokens": 429,
         "qualityPercent": 100,
         "fewerTokensPercent": 93.9071,
-        "medianNs": 1721609,
-        "minNs": 1567338,
-        "medianMs": 1.7216
+        "medianNs": 2212424,
+        "minNs": 1560401,
+        "medianMs": 2.2124
       },
       "detailEverything": {
         "reads": 1,
@@ -318,9 +318,9 @@
       "exactName": {
         "reads": 6,
         "exact": 6,
-        "meanTokens": 162,
-        "fewerTokensThanFirstPagePercent": 62.2378,
-        "medianNs": 1712365
+        "meanTokens": 144,
+        "fewerTokensThanFirstPagePercent": 66.4336,
+        "medianNs": 1831409
       }
     },
     {
@@ -335,17 +335,17 @@
       "compact": {
         "tokens": 282,
         "qualityPercent": 3.75,
-        "medianNs": 1803474,
-        "minNs": 1537065,
-        "medianMs": 1.8035
+        "medianNs": 2133839,
+        "minNs": 1720964,
+        "medianMs": 2.1338
       },
       "detailFirstPage": {
         "tokens": 1647,
         "qualityPercent": 100,
         "fewerTokensPercent": 80.6281,
-        "medianNs": 1909866,
-        "minNs": 1733630,
-        "medianMs": 1.9099
+        "medianNs": 2700958,
+        "minNs": 1822386,
+        "medianMs": 2.701
       },
       "detailEverything": {
         "reads": 1,
@@ -360,9 +360,9 @@
       "exactName": {
         "reads": 10,
         "exact": 10,
-        "meanTokens": 148,
-        "fewerTokensThanFirstPagePercent": 91.014,
-        "medianNs": 1837775
+        "meanTokens": 130,
+        "fewerTokensThanFirstPagePercent": 92.1069,
+        "medianNs": 2061390
       }
     },
     {
@@ -377,17 +377,17 @@
       "compact": {
         "tokens": 156,
         "qualityPercent": 0.9868,
-        "medianNs": 1851426,
-        "minNs": 1631394,
-        "medianMs": 1.8514
+        "medianNs": 2053563,
+        "minNs": 1780397,
+        "medianMs": 2.0536
       },
       "detailFirstPage": {
         "tokens": 3019,
         "qualityPercent": 100,
         "fewerTokensPercent": 76.6005,
-        "medianNs": 2299676,
-        "minNs": 1952518,
-        "medianMs": 2.2997
+        "medianNs": 2288435,
+        "minNs": 2055906,
+        "medianMs": 2.2884
       },
       "detailEverything": {
         "reads": 1,
@@ -402,9 +402,9 @@
       "exactName": {
         "reads": 10,
         "exact": 10,
-        "meanTokens": 148,
-        "fewerTokensThanFirstPagePercent": 95.0977,
-        "medianNs": 1969720
+        "meanTokens": 130,
+        "fewerTokensThanFirstPagePercent": 95.6939,
+        "medianNs": 2366873
       }
     },
     {
@@ -419,17 +419,17 @@
       "compact": {
         "tokens": 362,
         "qualityPercent": 1.5936,
-        "medianNs": 1934599,
-        "minNs": 1732298,
-        "medianMs": 1.9346
+        "medianNs": 1986305,
+        "minNs": 1825863,
+        "medianMs": 1.9863
       },
       "detailFirstPage": {
         "tokens": 5593,
         "qualityPercent": 100,
         "fewerTokensPercent": 56.6501,
-        "medianNs": 2397606,
-        "minNs": 2153249,
-        "medianMs": 2.3976
+        "medianNs": 2911301,
+        "minNs": 2281853,
+        "medianMs": 2.9113
       },
       "detailEverything": {
         "reads": 1,
@@ -444,9 +444,9 @@
       "exactName": {
         "reads": 10,
         "exact": 10,
-        "meanTokens": 148,
-        "fewerTokensThanFirstPagePercent": 97.3538,
-        "medianNs": 2005219
+        "meanTokens": 130,
+        "fewerTokensThanFirstPagePercent": 97.6757,
+        "medianNs": 2523084
       }
     },
     {
@@ -461,17 +461,17 @@
       "compact": {
         "tokens": 157,
         "qualityPercent": 8.8235,
-        "medianNs": 2590390,
-        "minNs": 2373439,
-        "medianMs": 2.5904
+        "medianNs": 3218834,
+        "minNs": 2412021,
+        "medianMs": 3.2188
       },
       "detailFirstPage": {
         "tokens": 410,
         "qualityPercent": 100,
         "fewerTokensPercent": 98.9997,
-        "medianNs": 2686390,
-        "minNs": 2496883,
-        "medianMs": 2.6864
+        "medianNs": 3355296,
+        "minNs": 2530443,
+        "medianMs": 3.3553
       },
       "detailEverything": {
         "reads": 1,
@@ -486,9 +486,9 @@
       "exactName": {
         "reads": 10,
         "exact": 10,
-        "meanTokens": 149,
-        "fewerTokensThanFirstPagePercent": 63.6585,
-        "medianNs": 2759885
+        "meanTokens": 130,
+        "fewerTokensThanFirstPagePercent": 68.2927,
+        "medianNs": 3352956
       }
     },
     {
@@ -503,17 +503,17 @@
       "compact": {
         "tokens": 362,
         "qualityPercent": 2.2436,
-        "medianNs": 2958523,
-        "minNs": 2777659,
-        "medianMs": 2.9585
+        "medianNs": 3616847,
+        "minNs": 2836114,
+        "medianMs": 3.6168
       },
       "detailFirstPage": {
         "tokens": 4524,
         "qualityPercent": 100,
         "fewerTokensPercent": 92.0913,
-        "medianNs": 3337357,
-        "minNs": 3066627,
-        "medianMs": 3.3374
+        "medianNs": 3745206,
+        "minNs": 3025864,
+        "medianMs": 3.7452
       },
       "detailEverything": {
         "reads": 1,
@@ -528,9 +528,9 @@
       "exactName": {
         "reads": 10,
         "exact": 10,
-        "meanTokens": 163,
-        "fewerTokensThanFirstPagePercent": 96.397,
-        "medianNs": 3047383
+        "meanTokens": 144,
+        "fewerTokensThanFirstPagePercent": 96.817,
+        "medianNs": 4242652
       }
     },
     {
@@ -545,17 +545,17 @@
       "compact": {
         "tokens": 159,
         "qualityPercent": 0.0999,
-        "medianNs": 5337454,
-        "minNs": 4965852,
-        "medianMs": 5.3375
+        "medianNs": 5918301,
+        "minNs": 5237049,
+        "medianMs": 5.9183
       },
       "detailFirstPage": {
         "tokens": 5923,
         "qualityPercent": 20.1065,
         "fewerTokensPercent": 95.3766,
-        "medianNs": 6008240,
-        "minNs": 5666702,
-        "medianMs": 6.0082
+        "medianNs": 7826892,
+        "minNs": 5859129,
+        "medianMs": 7.8269
       },
       "detailEverything": {
         "reads": 5,
@@ -570,9 +570,9 @@
       "exactName": {
         "reads": 10,
         "exact": 10,
-        "meanTokens": 151,
-        "fewerTokensThanFirstPagePercent": 97.4506,
-        "medianNs": 5825518
+        "meanTokens": 131,
+        "fewerTokensThanFirstPagePercent": 97.7883,
+        "medianNs": 6320505
       }
     },
     {
@@ -587,17 +587,17 @@
       "compact": {
         "tokens": 263,
         "qualityPercent": 1.6234,
-        "medianNs": 12437417,
-        "minNs": 11945189,
-        "medianMs": 12.4374
+        "medianNs": 15750590,
+        "minNs": 13388581,
+        "medianMs": 15.7506
       },
       "detailFirstPage": {
         "tokens": 4562,
         "qualityPercent": 100,
         "fewerTokensPercent": 99.0687,
-        "medianNs": 14823906,
-        "minNs": 12386708,
-        "medianMs": 14.8239
+        "medianNs": 18120887,
+        "minNs": 13915835,
+        "medianMs": 18.1209
       },
       "detailEverything": {
         "reads": 1,
@@ -612,9 +612,9 @@
       "exactName": {
         "reads": 10,
         "exact": 10,
-        "meanTokens": 163.9,
-        "fewerTokensThanFirstPagePercent": 96.4073,
-        "medianNs": 13344470
+        "meanTokens": 144.9,
+        "fewerTokensThanFirstPagePercent": 96.8238,
+        "medianNs": 14787489
       }
     },
     {
@@ -629,17 +629,17 @@
       "compact": {
         "tokens": 411,
         "qualityPercent": 0.2579,
-        "medianNs": 15391612,
-        "minNs": 14877837,
-        "medianMs": 15.3916
+        "medianNs": 15939765,
+        "minNs": 15027801,
+        "medianMs": 15.9398
       },
       "detailFirstPage": {
         "tokens": 7464,
         "qualityPercent": 16.3765,
         "fewerTokensPercent": 98.7071,
-        "medianNs": 16330858,
-        "minNs": 15514860,
-        "medianMs": 16.3309
+        "medianNs": 19450609,
+        "minNs": 16491221,
+        "medianMs": 19.4506
       },
       "detailEverything": {
         "reads": 7,
@@ -654,9 +654,9 @@
       "exactName": {
         "reads": 10,
         "exact": 10,
-        "meanTokens": 164.5,
-        "fewerTokensThanFirstPagePercent": 97.7961,
-        "medianNs": 17092997
+        "meanTokens": 144.5,
+        "fewerTokensThanFirstPagePercent": 98.064,
+        "medianNs": 23808780
       }
     },
     {
@@ -671,17 +671,17 @@
       "compact": {
         "tokens": 178,
         "qualityPercent": 0.01,
-        "medianNs": 42962821,
-        "minNs": 40860053,
-        "medianMs": 42.9628
+        "medianNs": 55265240,
+        "minNs": 42893138,
+        "medianMs": 55.2652
       },
       "detailFirstPage": {
         "tokens": 7509,
         "qualityPercent": 1.7031,
         "fewerTokensPercent": 99.475,
-        "medianNs": 52189491,
-        "minNs": 46499110,
-        "medianMs": 52.1895
+        "medianNs": 79062177,
+        "minNs": 53625854,
+        "medianMs": 79.0622
       },
       "detailEverything": {
         "reads": 61,
@@ -696,9 +696,9 @@
       "exactName": {
         "reads": 10,
         "exact": 10,
-        "meanTokens": 165,
-        "fewerTokensThanFirstPagePercent": 97.8026,
-        "medianNs": 49304772
+        "meanTokens": 145,
+        "fewerTokensThanFirstPagePercent": 98.069,
+        "medianNs": 58581919
       }
     },
     {
@@ -713,17 +713,17 @@
       "compact": {
         "tokens": 198,
         "qualityPercent": 11.1111,
-        "medianNs": 1490602,
-        "minNs": 1350872,
-        "medianMs": 1.4906
+        "medianNs": 2184744,
+        "minNs": 1537819,
+        "medianMs": 2.1847
       },
       "detailFirstPage": {
         "tokens": 509,
         "qualityPercent": 100,
         "fewerTokensPercent": 91.0102,
-        "medianNs": 1455448,
-        "minNs": 1322094,
-        "medianMs": 1.4554
+        "medianNs": 2235568,
+        "minNs": 1525440,
+        "medianMs": 2.2356
       },
       "detailEverything": {
         "reads": 1,
@@ -738,9 +738,9 @@
       "exactName": {
         "reads": 10,
         "exact": 10,
-        "meanTokens": 161,
-        "fewerTokensThanFirstPagePercent": 68.3694,
-        "medianNs": 1587881
+        "meanTokens": 143,
+        "fewerTokensThanFirstPagePercent": 71.9057,
+        "medianNs": 2237469
       }
     },
     {
@@ -755,17 +755,17 @@
       "compact": {
         "tokens": 241,
         "qualityPercent": 29.4118,
-        "medianNs": 1530276,
-        "minNs": 1367286,
-        "medianMs": 1.5303
+        "medianNs": 2339227,
+        "minNs": 1555250,
+        "medianMs": 2.3392
       },
       "detailFirstPage": {
         "tokens": 4350,
         "qualityPercent": 100,
         "fewerTokensPercent": 65.2223,
-        "medianNs": 1644261,
-        "minNs": 1477133,
-        "medianMs": 1.6443
+        "medianNs": 2315024,
+        "minNs": 1703207,
+        "medianMs": 2.315
       },
       "detailEverything": {
         "reads": 1,
@@ -780,9 +780,9 @@
       "exactName": {
         "reads": 3,
         "exact": 3,
-        "meanTokens": 1512,
-        "fewerTokensThanFirstPagePercent": 65.2414,
-        "medianNs": 1714574
+        "meanTokens": 1494,
+        "fewerTokensThanFirstPagePercent": 65.6552,
+        "medianNs": 2271724
       }
     },
     {
@@ -797,17 +797,17 @@
       "compact": {
         "tokens": 156,
         "qualityPercent": 15.7895,
-        "medianNs": 1579589,
-        "minNs": 1424727,
-        "medianMs": 1.5796
+        "medianNs": 2208591,
+        "minNs": 1526985,
+        "medianMs": 2.2086
       },
       "detailFirstPage": {
         "tokens": 3209,
         "qualityPercent": 100,
         "fewerTokensPercent": 59.2611,
-        "medianNs": 1629955,
-        "minNs": 1517189,
-        "medianMs": 1.63
+        "medianNs": 2295216,
+        "minNs": 1586460,
+        "medianMs": 2.2952
       },
       "detailEverything": {
         "reads": 1,
@@ -822,9 +822,9 @@
       "exactName": {
         "reads": 5,
         "exact": 5,
-        "meanTokens": 737,
-        "fewerTokensThanFirstPagePercent": 77.0333,
-        "medianNs": 1612616
+        "meanTokens": 719,
+        "fewerTokensThanFirstPagePercent": 77.5943,
+        "medianNs": 2211180
       }
     },
     {
@@ -839,17 +839,17 @@
       "compact": {
         "tokens": 198,
         "qualityPercent": 11.1111,
-        "medianNs": 1556166,
-        "minNs": 1426223,
-        "medianMs": 1.5562
+        "medianNs": 2011097,
+        "minNs": 1506871,
+        "medianMs": 2.0111
       },
       "detailFirstPage": {
         "tokens": 477,
         "qualityPercent": 100,
         "fewerTokensPercent": 91.4547,
-        "medianNs": 1642252,
-        "minNs": 1346026,
-        "medianMs": 1.6423
+        "medianNs": 2165831,
+        "minNs": 1632498,
+        "medianMs": 2.1658
       },
       "detailEverything": {
         "reads": 1,
@@ -864,9 +864,9 @@
       "exactName": {
         "reads": 10,
         "exact": 10,
-        "meanTokens": 154,
-        "fewerTokensThanFirstPagePercent": 67.7149,
-        "medianNs": 1574437
+        "meanTokens": 136,
+        "fewerTokensThanFirstPagePercent": 71.4885,
+        "medianNs": 2147650
       }
     },
     {
@@ -881,17 +881,17 @@
       "compact": {
         "tokens": 158,
         "qualityPercent": 18.75,
-        "medianNs": 1395973,
-        "minNs": 1236265,
-        "medianMs": 1.396
+        "medianNs": 1793823,
+        "minNs": 1561734,
+        "medianMs": 1.7938
       },
       "detailFirstPage": {
         "tokens": 232,
         "qualityPercent": 100,
         "fewerTokensPercent": 94.6667,
-        "medianNs": 1447710,
-        "minNs": 1318077,
-        "medianMs": 1.4477
+        "medianNs": 1775100,
+        "minNs": 1631544,
+        "medianMs": 1.7751
       },
       "detailEverything": {
         "reads": 1,
@@ -906,9 +906,9 @@
       "exactName": {
         "reads": 4,
         "exact": 4,
-        "meanTokens": 145,
-        "fewerTokensThanFirstPagePercent": 37.5,
-        "medianNs": 1520011
+        "meanTokens": 127,
+        "fewerTokensThanFirstPagePercent": 45.2586,
+        "medianNs": 2096936
       }
     },
     {
@@ -923,17 +923,17 @@
       "compact": {
         "tokens": 241,
         "qualityPercent": 29.4118,
-        "medianNs": 1487133,
-        "minNs": 1363009,
-        "medianMs": 1.4871
+        "medianNs": 2065572,
+        "minNs": 1505438,
+        "medianMs": 2.0656
       },
       "detailFirstPage": {
         "tokens": 201,
         "qualityPercent": 100,
         "fewerTokensPercent": 95.2222,
-        "medianNs": 1537364,
-        "minNs": 1341488,
-        "medianMs": 1.5374
+        "medianNs": 2095074,
+        "minNs": 1758483,
+        "medianMs": 2.0951
       },
       "detailEverything": {
         "reads": 1,
@@ -948,9 +948,9 @@
       "exactName": {
         "reads": 3,
         "exact": 3,
-        "meanTokens": 129,
-        "fewerTokensThanFirstPagePercent": 35.8209,
-        "medianNs": 1511991
+        "meanTokens": 111,
+        "fewerTokensThanFirstPagePercent": 44.7761,
+        "medianNs": 2178083
       }
     },
     {
@@ -965,17 +965,17 @@
       "compact": {
         "tokens": 154,
         "qualityPercent": 18.75,
-        "medianNs": 1569362,
-        "minNs": 1446015,
-        "medianMs": 1.5694
+        "medianNs": 1771886,
+        "minNs": 1524741,
+        "medianMs": 1.7719
       },
       "detailFirstPage": {
         "tokens": 223,
         "qualityPercent": 100,
         "fewerTokensPercent": 94.8164,
-        "medianNs": 1616744,
-        "minNs": 1435627,
-        "medianMs": 1.6167
+        "medianNs": 1674526,
+        "minNs": 1498575,
+        "medianMs": 1.6745
       },
       "detailEverything": {
         "reads": 1,
@@ -990,9 +990,9 @@
       "exactName": {
         "reads": 4,
         "exact": 4,
-        "meanTokens": 136,
-        "fewerTokensThanFirstPagePercent": 39.0135,
-        "medianNs": 1642059
+        "meanTokens": 118,
+        "fewerTokensThanFirstPagePercent": 47.0852,
+        "medianNs": 1980533
       }
     },
     {
@@ -1007,17 +1007,17 @@
       "compact": {
         "tokens": 158,
         "qualityPercent": 15.7895,
-        "medianNs": 1598733,
-        "minNs": 1439818,
-        "medianMs": 1.5987
+        "medianNs": 1863480,
+        "minNs": 1596134,
+        "medianMs": 1.8635
       },
       "detailFirstPage": {
         "tokens": 264,
         "qualityPercent": 100,
         "fewerTokensPercent": 94.2671,
-        "medianNs": 1572389,
-        "minNs": 1431715,
-        "medianMs": 1.5724
+        "medianNs": 1933827,
+        "minNs": 1541524,
+        "medianMs": 1.9338
       },
       "detailEverything": {
         "reads": 1,
@@ -1032,9 +1032,9 @@
       "exactName": {
         "reads": 5,
         "exact": 5,
-        "meanTokens": 148,
-        "fewerTokensThanFirstPagePercent": 43.9394,
-        "medianNs": 1574102
+        "meanTokens": 130,
+        "fewerTokensThanFirstPagePercent": 50.7576,
+        "medianNs": 1924094
       }
     },
     {
@@ -1049,17 +1049,17 @@
       "compact": {
         "tokens": 93,
         "qualityPercent": 30,
-        "medianNs": 1368048,
-        "minNs": 1301583,
-        "medianMs": 1.368
+        "medianNs": 1538132,
+        "minNs": 1344633,
+        "medianMs": 1.5381
       },
       "detailFirstPage": {
         "tokens": 171,
         "qualityPercent": 100,
         "fewerTokensPercent": 74.8529,
-        "medianNs": 1400808,
-        "minNs": 1262670,
-        "medianMs": 1.4008
+        "medianNs": 1541972,
+        "minNs": 1332947,
+        "medianMs": 1.542
       },
       "detailEverything": {
         "reads": 1,
@@ -1074,9 +1074,9 @@
       "exactName": {
         "reads": 2,
         "exact": 2,
-        "meanTokens": 145,
-        "fewerTokensThanFirstPagePercent": 15.2047,
-        "medianNs": 1460370
+        "meanTokens": 127,
+        "fewerTokensThanFirstPagePercent": 25.731,
+        "medianNs": 1553162
       }
     },
     {
@@ -1091,17 +1091,17 @@
       "compact": {
         "tokens": 154,
         "qualityPercent": 42.8571,
-        "medianNs": 1447630,
-        "minNs": 1337718,
-        "medianMs": 1.4476
+        "medianNs": 1529852,
+        "minNs": 1335113,
+        "medianMs": 1.5299
       },
       "detailFirstPage": {
         "tokens": 152,
         "qualityPercent": 100,
         "fewerTokensPercent": 75,
-        "medianNs": 1487146,
-        "minNs": 1345182,
-        "medianMs": 1.4871
+        "medianNs": 1923718,
+        "minNs": 1461507,
+        "medianMs": 1.9237
       },
       "detailEverything": {
         "reads": 1,
@@ -1116,9 +1116,9 @@
       "exactName": {
         "reads": 1,
         "exact": 1,
-        "meanTokens": 152,
-        "fewerTokensThanFirstPagePercent": 0,
-        "medianNs": 1497013
+        "meanTokens": 134,
+        "fewerTokensThanFirstPagePercent": 11.8421,
+        "medianNs": 1685830
       }
     }
   ]
