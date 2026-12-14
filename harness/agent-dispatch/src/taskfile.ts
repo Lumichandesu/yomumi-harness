@@ -283,8 +283,37 @@ export function listNewestTasks(tasksDir: string, limit: number): TaskDoc[] {
  * the tasks being waited for are always re-read in full. One instance serves one wait and is then
  * dropped: nothing is cached across requests.
  */
+type MemoEntry = { mtimeMs: number; size: number; ino: number; id: string | null; parent: string };
+
+/** `id` and `parent` as parseTask() reads them, from the same frontmatter parse, without the body. */
+function taskLinks(text: string): { id: string; parent: string } | null {
+  const fm = parseFrontmatter(text);
+  return fm && fm.data.type === TASK_TYPE ? { id: str(fm.data.id), parent: str(fm.data.parent) } : null;
+}
+
+/**
+ * A note's links and the stat they were read under, from one open of the file. A second open
+ * for the stat made the first poll of a wait slower than a scan without a memo.
+ */
+function readLinks(file: string): MemoEntry | null {
+  const fd = openSync(file, 'r');
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile()) return null;
+    let links: { id: string; parent: string } | null = null;
+    try {
+      links = taskLinks(readFileSync(fd, 'utf8'));
+    } catch {
+      // Unreadable: listed, but not a task for this scan, as readTask() treats it.
+    }
+    return { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, id: links ? links.id : null, parent: links ? links.parent : '' };
+  } finally {
+    closeSync(fd);
+  }
+}
+
 export class TaskScanMemo {
-  private seen = new Map<string, { mtimeMs: number; size: number; ino: number; id: string | null; parent: string }>();
+  private seen = new Map<string, MemoEntry>();
   private names: string[] = [];
   private byId = new Map<string, string>();
   /** The folder with its trailing separator: `prefix + name` equals `join(tasksDir, name)`. */
@@ -305,15 +334,16 @@ export class TaskScanMemo {
       const file = this.prefix + name;
       let entry = this.seen.get(name);
       try {
-        const st = statSync(file);
-        if (!st.isFile()) continue;
-        if (!entry || entry.mtimeMs !== st.mtimeMs || entry.size !== st.size || entry.ino !== st.ino) {
-          const task = readTask(file);
-          entry = { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, id: task ? task.id : null, parent: task ? task.parent : '' };
+        if (entry) {
+          const st = statSync(file);
+          if (!st.isFile()) continue;
+          if (entry.mtimeMs !== st.mtimeMs || entry.size !== st.size || entry.ino !== st.ino) entry = undefined;
         }
+        entry ??= readLinks(file) ?? undefined;
       } catch {
         continue;
       }
+      if (!entry) continue;
       next.set(name, entry);
       this.names.push(name);
       if (entry.id !== null) {

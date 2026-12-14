@@ -28,6 +28,14 @@ test('the wait scan lists the same tasks and resolves the same files as the full
   writeFileSync(join(dir, '10_target_auto.md'), '');
   writeFileSync(join(dir, 'plain-note.md'), '# Not a task\n');
   writeFileSync(join(dir, 'not-a-note.txt'), note('ignored'));
+  // Odd headers, and a body that looks like a header: the wait scan reads the links from the
+  // same frontmatter parse as the full scan, without the body.
+  writeFileSync(join(dir, 'odd-bom.md'), `\uFEFF${note('261204-040404-dddd', { parent: '261201-010101-aaaa' })}`);
+  writeFileSync(join(dir, 'odd-crlf.md'), note('261205-050505-eeee', { parent: '"261204-040404-dddd"' }).replace(/\n/g, '\r\n'));
+  writeFileSync(join(dir, 'odd-values.md'), note('20261206', { parent: '[261201-010101-aaaa, x]' }));
+  writeFileSync(join(dir, 'odd-body.md'), `${note('261207-070707-ffff', { parent: '261205-050505-eeee' })}\n## Goal\nงาน 仕事\n\n## Result\n---\ntype: agent-task\nid: not-this\nparent: nor-this\n---\n`);
+  writeFileSync(join(dir, 'odd-open.md'), '---\ntype: agent-task\nid: 261208-080808-0000\n');
+  writeFileSync(join(dir, 'odd-type.md'), '---\ntype: note\nid: 261209-090909-1111\n---\n');
   mkdirSync(join(dir, '00_target_auto.md'));
   try {
     symlinkSync(join(dir, 'missing-target.md'), join(dir, 'dangling.md'), 'file');
@@ -36,9 +44,10 @@ test('the wait scan lists the same tasks and resolves the same files as the full
     if (code !== 'EPERM' && code !== 'EACCES' && code !== 'ENOTSUP') throw error;
   }
   const memo = new TaskScanMemo(dir);
+  expect(links(dir).length).toBe(8);
   for (let pass = 0; pass < 2; pass++) {
     expect(memo.scan()).toEqual(links(dir));
-    for (const id of ['261201-010101-aaaa', '261202-020202-bbbb', '261203-030303-cccc', 'target', 'not-found']) {
+    for (const id of ['261201-010101-aaaa', '261202-020202-bbbb', '261203-030303-cccc', '261204-040404-dddd', '261205-050505-eeee', '20261206', '261207-070707-ffff', '261208-080808-0000', '261209-090909-1111', 'not-this', 'target', 'not-found']) {
       expect(memo.find(id)).toBe(findTaskFile(dir, id));
     }
   }
