@@ -790,25 +790,53 @@ export class Dispatcher {
     }
   }
 
+  /**
+   * Wait until every dependency is done. The poll stays as the floor: it is what sees a dependency that
+   * another dispatcher process runs, or a status edited by hand. On top of it, the end of a dependency
+   * that runs in this process, and a cancellation of the waiting task, end the current poll early, so
+   * neither sits out the rest of a poll that has nothing left to wait for.
+   */
   private async waitForDeps(doc: TaskDoc, signal: AbortSignal): Promise<string | null> {
     const deadline = Date.now() + 12 * 3600 * 1000;
     const files = new Map<string, string>();
-    while (doc.depends_on.length) {
-      let pending = false;
-      for (const depId of doc.depends_on) {
-        const dep = this.reload(depId, files.get(depId));
-        if (!dep) return `dependency ${depId} not found`;
-        files.set(depId, dep.file);
-        if (dep.status === 'done') continue;
-        if (TERMINAL.includes(dep.status)) return `dependency ${depId} ended with status ${dep.status}`;
-        pending = true;
+    let wake: (() => void) | null = null;
+    const poke = () => wake?.();
+    // One reaction per run of a dependency, however many polls the wait lasts.
+    const watched = new Set<Promise<unknown>>();
+    signal.addEventListener('abort', poke);
+    try {
+      while (doc.depends_on.length) {
+        let pending = false;
+        for (const depId of doc.depends_on) {
+          const dep = this.reload(depId, files.get(depId));
+          if (!dep) return `dependency ${depId} not found`;
+          files.set(depId, dep.file);
+          if (dep.status === 'done') continue;
+          if (TERMINAL.includes(dep.status)) return `dependency ${depId} ended with status ${dep.status}`;
+          pending = true;
+          const run = this.running.get(depId)?.promise;
+          if (run && !watched.has(run)) {
+            watched.add(run);
+            run.then(poke, poke);
+          }
+        }
+        if (!pending) return null;
+        if (signal.aborted) return null;
+        if (Date.now() > deadline) return 'dependencies did not finish within 12 hours';
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(done, this.pollMs);
+          function done() {
+            clearTimeout(timer);
+            wake = null;
+            resolve();
+          }
+          wake = done;
+        });
       }
-      if (!pending) return null;
-      if (signal.aborted) return null;
-      if (Date.now() > deadline) return 'dependencies did not finish within 12 hours';
-      await sleep(this.pollMs);
+      return null;
+    } finally {
+      signal.removeEventListener('abort', poke);
     }
-    return null;
   }
 
   private async attempts(doc: TaskDoc, ctrl: AbortController): Promise<TaskDoc> {
