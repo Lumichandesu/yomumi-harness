@@ -495,7 +495,8 @@ pub(crate) fn compare(
             }
         })
     };
-    let [before, after] = super::both(|side| load(side, ["before_report_invalid", "after_report_invalid"][side]));
+    let parallel = raw[0].len() + raw[1].len() >= super::PARALLEL_BYTES;
+    let [before, after] = super::both(parallel, |side| load(side, ["before_report_invalid", "after_report_invalid"][side]));
     let before = before?;
     let after = after?;
     comparable(

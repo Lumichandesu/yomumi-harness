@@ -12,6 +12,12 @@ use std::{
     io::Read,
 };
 
+// Parsing a report makes many small allocations. mimalloc (version 2) serves them with fewer
+// page faults than the system allocator: a 20,000-case compare went from about 74 to 58 ms on
+// Linux, for about half a millisecond more at start. Windows was not measured.
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 const MAX: usize = 8 * 1024 * 1024;
 type Checked<T> = Result<T, ()>;
 
@@ -529,9 +535,17 @@ fn summarize(
 
 type Compared<T> = Result<T, &'static str>;
 
-/// `f(0)` and `f(1)`, the second on a thread of its own while this thread runs the first, or in
-/// turn when no thread can be started. The results, and any panic, are those of the two calls.
-pub(crate) fn both<T: Send>(f: impl Fn(usize) -> T + Sync) -> [T; 2] {
+/// Two reports smaller than this together are parsed in turn: below it a thread costs more than
+/// it saves (about 0.7 ms lost on two 38 KB reports, 0.8 ms gained on two 190 KB ones).
+pub(crate) const PARALLEL_BYTES: usize = 256 * 1024;
+
+/// `f(0)` and `f(1)`. With `parallel`, the second runs on a thread of its own while this thread
+/// runs the first; otherwise, or when no thread can be started, they run in turn. The results,
+/// and any panic, are those of the two calls.
+pub(crate) fn both<T: Send>(parallel: bool, f: impl Fn(usize) -> T + Sync) -> [T; 2] {
+    if !parallel {
+        return [f(0), f(1)];
+    }
     std::thread::scope(|s| {
         let other = std::thread::Builder::new()
             .stack_size(16 << 20)
@@ -550,7 +564,7 @@ pub(crate) fn both<T: Send>(f: impl Fn(usize) -> T + Sync) -> [T; 2] {
 fn compare(a: &[u8], b: &[u8], ea: i32, eb: i32, summary_only: bool) -> Compared<(Value, i32)> {
     // The two reports are independent, so they are parsed at once; the first failure reported
     // is still the before-report's.
-    let [a_report, b_report] = both(|side| parse([a, b][side], true));
+    let [a_report, b_report] = both(a.len() + b.len() >= PARALLEL_BYTES, |side| parse([a, b][side], true));
     let a_report = a_report.map_err(|_| "before_report_invalid")?;
     let b_report = b_report.map_err(|_| "after_report_invalid")?;
     let af = a_report.counts.errors + a_report.counts.failures;
@@ -652,7 +666,7 @@ fn delta(
         }
     }
     let num = totals.iter().sum::<usize>();
-    let [before_sha, after_sha] = both(|side| sha(raw[side]));
+    let [before_sha, after_sha] = both(raw[0].len() + raw[1].len() >= PARALLEL_BYTES, |side| sha(raw[side]));
     let mut output = json!({"schemaVersion":1,"kind":"yomumi.matched-test-delta","verdict":"matched","tests":b_report.counts.tests,
         "files":b_report.files.len(),"beforeFailed":af,"afterFailed":bf,"changeCount":num,"beforeSha256":before_sha,"afterSha256":after_sha});
     if summary_only {
@@ -1209,6 +1223,17 @@ mod scan_tests {
         assert_eq!(r.files["a.test.ts"].tests, 4);
         assert_eq!(r.files["b.test.ts"].tests, 1);
         assert_eq!(r.unknown, 1);
+    }
+
+    #[test]
+    fn both_gives_the_two_results_in_order_on_one_or_two_threads() {
+        let here = std::thread::current().id();
+        let [x, y] = both(true, |side| (side * 7, std::thread::current().id() == here));
+        assert_eq!((x, y), ((0, true), (7, false)));
+        let [x, y] = both(false, |side| (side * 7, std::thread::current().id() == here));
+        assert_eq!((x, y), ((0, true), (7, true)));
+        // Small reports stay on one thread; two 20,000-case reports do not.
+        assert!(2 * 38 * 1024 < PARALLEL_BYTES && 2 * 190 * 1024 >= PARALLEL_BYTES);
     }
 
     #[test]
