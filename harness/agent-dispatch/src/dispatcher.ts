@@ -16,7 +16,7 @@ import { redactSecrets } from './redact';
 import { AGENTS, detectAgents, processNameOf, resolveBinary, type AgentStatus, type ResolvedBinary } from './registry';
 import { candidateKey, classify, displayName, findDependencyCycle, parseTarget, route, validateTargetModel, type Classification, type RouteResult } from './routing';
 import { killTree, runProcess, type RunOutcome, type RunSpec } from './runner';
-import { TaskScanMemo, appendBoardLine, boardLine, findTaskFile, listNewestTasks, logLine, readTask, renderTask, scanTasks, taskFileName, writeTask, type TaskDoc, type TaskLinks } from './taskfile';
+import { TaskScanMemo, appendBoardLine, boardLine, findTaskFile, listNewestTasks, logLine, readTask, renderTask, scanTasks, scanTasksWhere, taskFileName, writeTask, type TaskDoc, type TaskLinks } from './taskfile';
 import { ID_RE, bangkokTime, isAlive, newId, oneLine, sleep, writeFileAtomic } from './util';
 import { checkBaseRefSyntax, createWorktreeAsync, removeIfPristine, resolveBaseRef, worktreeStatus, type CreateWorktreeOptions, type Worktree } from './worktree';
 
@@ -294,7 +294,7 @@ export class Dispatcher {
     if (spec.ownerQuote.trim() !== root.owner_quote.trim()) throw new Error('the owner quote must be carried unchanged from the root task');
     if (root.mode === 'read-only' && spec.mode !== 'read-only') throw new Error('a hand-off cannot exceed the root task mode (read-only)');
     if (spec.cwd !== parent.cwd && spec.cwd !== root.cwd) throw new Error('a hand-off must use the cwd of its parent or root task');
-    const count = scanTasks(this.cfg.paths.tasksDir).filter((t) => (t.root || t.id) === root.id).length;
+    const count = scanTasksWhere(this.cfg.paths.tasksDir, (t) => (t.root || t.id) === root.id, root.id).length;
     if (count >= this.cfg.maxTasksPerRoot) throw new Error(`root task ${root.id} already has ${count} tasks (max ${this.cfg.maxTasksPerRoot})`);
     return { root, hop, ancestors: new Set(chain.map((d) => `${d.agent}:${d.model}`)) };
   }
@@ -1180,8 +1180,8 @@ export class Dispatcher {
    */
   recoverInterrupted(): TaskDoc[] {
     const out: TaskDoc[] = [];
-    for (const doc of scanTasks(this.cfg.paths.tasksDir)) {
-      if (doc.status !== 'running' || this.running.has(doc.id) || this.claimedElsewhere(doc.id)) continue;
+    for (const doc of scanTasksWhere(this.cfg.paths.tasksDir, (t) => t.status === 'running', 'running')) {
+      if (this.running.has(doc.id) || this.claimedElsewhere(doc.id)) continue;
       if (!ID_RE.test(doc.id)) continue;
       const rt = this.readRuntime(doc.id);
       let note = '';
@@ -1232,8 +1232,8 @@ export class Dispatcher {
     if (opts.run !== false) {
       this.start(id);
       started.push(id);
-      for (const dep of scanTasks(this.cfg.paths.tasksDir)) {
-        if (dep.status === 'queued' && dep.depends_on.includes(id) && !this.running.has(dep.id) && !this.claimedElsewhere(dep.id)) {
+      for (const dep of scanTasksWhere(this.cfg.paths.tasksDir, (t) => t.status === 'queued' && t.depends_on.includes(id), id)) {
+        if (!this.running.has(dep.id) && !this.claimedElsewhere(dep.id)) {
           this.start(dep.id);
           started.push(dep.id);
         }

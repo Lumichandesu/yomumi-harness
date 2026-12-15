@@ -209,6 +209,60 @@ export function scanTasks(tasksDir: string): TaskDoc[] {
   return out;
 }
 
+/**
+ * Where the frontmatter of a note ends: the index of the closing `\n---` that parseFrontmatter()
+ * finds, or null when this quick look cannot tell and the note must be parsed in full.
+ */
+function headerEnd(content: string): number | null {
+  const start = content.charCodeAt(0) === 0xfeff ? 1 : 0;
+  let bodyStart: number;
+  if (content.startsWith('---\n', start)) bodyStart = start + 4;
+  else if (content.startsWith('---\r\n', start)) bodyStart = start + 5;
+  else return null;
+  const end = content.indexOf('\n---', bodyStart);
+  return end < 0 ? null : end;
+}
+
+/**
+ * Whether `mention` can stand in for a frontmatter value: a value equal to it, or a list holding it,
+ * can only be read from frontmatter that contains it as written. That holds for text without spaces,
+ * commas, quotes, comment marks or backslashes that is not the way a number prints (`1e+21` can be read
+ * from `1000000000000000000000`). Task ids (`261215-120000-ab12`) and status names qualify.
+ */
+function literalMention(mention: string | undefined): mention is string {
+  return !!mention && /^[A-Za-z0-9_.:+-]+$/.test(mention) && !/^-?[0-9.]+(e[+-]?[0-9]+)?$/i.test(mention);
+}
+
+/**
+ * The task notes that pass `keep`, in file order, as scanTasks().filter(keep) gives them. Every call
+ * reads every note from disk again (no cache across requests); what it saves is the parse.
+ * `mention` (see literalMention) is text that every note `keep` accepts holds in its frontmatter.
+ * A note whose frontmatter contains neither that text nor a backslash (the one way a quoted value
+ * can spell text it does not contain) is skipped unparsed. Every other note is parsed in full.
+ */
+export function scanTasksWhere(tasksDir: string, keep: (doc: TaskDoc) => boolean, mention: string, limit = Infinity): TaskDoc[] {
+  const literal = literalMention(mention) ? mention : null;
+  const out: TaskDoc[] = [];
+  for (const file of listTaskFiles(tasksDir)) {
+    if (out.length >= limit) break;
+    try {
+      const content = readFileSync(file, 'utf8');
+      const end = literal === null ? null : headerEnd(content);
+      if (end !== null && !within(content, literal!, end) && !within(content, '\\', end)) continue;
+      const doc = parseTask(content, file);
+      if (doc && keep(doc)) out.push(doc);
+    } catch {
+      // As in readTask(): an unreadable or unparseable note is not a task.
+    }
+  }
+  return out;
+}
+
+function within(content: string, text: string, end: number): boolean {
+  const at = content.indexOf(text);
+  return at >= 0 && at < end;
+}
+
 const NEED_FULL_TASK = Symbol('unconfirmed task header');
 const MAX_LIST_RETAINED_BYTES = 8 * 1024 * 1024;
 
@@ -383,9 +437,7 @@ export function findTaskFile(tasksDir: string, id: string): string | null {
     }
   }
   // Retain content-based discovery for files renamed outside the dispatcher.
-  const files = listTaskFiles(tasksDir);
-  for (const f of files) if (readTask(f)?.id === id) return f;
-  return null;
+  return scanTasksWhere(tasksDir, (t) => t.id === id, id, 1)[0]?.file ?? null;
 }
 
 export function appendBoardLine(boardFile: string, line: string): void {
