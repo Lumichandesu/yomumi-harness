@@ -1,0 +1,1125 @@
+{
+  "encoding": "o200k_base",
+  "tokenizer": "gpt-tokenizer@2.9.0",
+  "bun": "1.4.4",
+  "platform": "linux",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "runsPerTiming": 31,
+  "note": "Synthetic reports in Bun's JUnit shape. Quality is the share of facts a fixing agent needs (run totals; each cause's element, type, size and message; each failed test's file, line, class, name, cause and trace) that a read states correctly. exactName asks for up to 10 failed tests of a scenario by name, and by file where the report names one: a read is exact when it states that test whole and no other test, and its tokens are compared with the first page of the same report. A read by name leaves out the run totals, which the read before it stated. Times include starting the process.",
+  "summary": {
+    "scenarios": 27,
+    "withFailures": 24,
+    "compactMeanQualityPercent": 24.8712,
+    "firstPageMeanQualityPercent": 90.3032,
+    "firstPageAbove96": 24,
+    "everythingMinQualityPercent": 100,
+    "firstPageMeanFewerTokensPercent": 84.9284,
+    "everythingMeanFewerTokensPercent": 82.5904,
+    "exactNameReads": 165,
+    "exactNameExact": 165,
+    "exactNameMeanFewerTokensThanFirstPagePercent": 74.0959
+  },
+  "results": [
+    {
+      "scenario": "pass 1",
+      "tests": 1,
+      "failed": 0,
+      "causes": 0,
+      "files": 1,
+      "facts": 4,
+      "rawBytes": 442,
+      "rawTokens": 142,
+      "compact": {
+        "tokens": 112,
+        "qualityPercent": 100,
+        "medianNs": 1618654,
+        "minNs": 1381922,
+        "medianMs": 1.6187
+      },
+      "detailFirstPage": {
+        "tokens": 58,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 59.1549,
+        "medianNs": 1606153,
+        "minNs": 1313811,
+        "medianMs": 1.6062
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 58,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 59.1549
+      }
+    },
+    {
+      "scenario": "pass 100",
+      "tests": 100,
+      "failed": 0,
+      "causes": 0,
+      "files": 1,
+      "facts": 4,
+      "rawBytes": 13297,
+      "rawTokens": 4102,
+      "compact": {
+        "tokens": 112,
+        "qualityPercent": 100,
+        "medianNs": 1766900,
+        "minNs": 1432577,
+        "medianMs": 1.7669
+      },
+      "detailFirstPage": {
+        "tokens": 58,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 98.5861,
+        "medianNs": 1889313,
+        "minNs": 1419580,
+        "medianMs": 1.8893
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 58,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 98.5861
+      }
+    },
+    {
+      "scenario": "pass 10000 in 20 files",
+      "tests": 10000,
+      "failed": 0,
+      "causes": 0,
+      "files": 20,
+      "facts": 4,
+      "rawBytes": 1431579,
+      "rawTokens": 480353,
+      "compact": {
+        "tokens": 113,
+        "qualityPercent": 100,
+        "medianNs": 13155330,
+        "minNs": 11619420,
+        "medianMs": 13.1553
+      },
+      "detailFirstPage": {
+        "tokens": 59,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 99.9877,
+        "medianNs": 13007827,
+        "minNs": 11966902,
+        "medianMs": 13.0078
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 59,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 99.9877
+      }
+    },
+    {
+      "scenario": "1 of 1 fails",
+      "tests": 1,
+      "failed": 1,
+      "causes": 1,
+      "files": 1,
+      "facts": 14,
+      "rawBytes": 725,
+      "rawTokens": 230,
+      "compact": {
+        "tokens": 156,
+        "qualityPercent": 42.8571,
+        "medianNs": 1686584,
+        "minNs": 1329037,
+        "medianMs": 1.6866
+      },
+      "detailFirstPage": {
+        "tokens": 148,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 35.6522,
+        "medianNs": 1470326,
+        "minNs": 1329429,
+        "medianMs": 1.4703
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 148,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 35.6522
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 70,
+        "toonStyle": 143
+      },
+      "exactName": {
+        "reads": 1,
+        "exact": 1,
+        "meanTokens": 130,
+        "fewerTokensThanFirstPagePercent": 12.1622,
+        "medianNs": 1471770
+      }
+    },
+    {
+      "scenario": "1 of 100 fails",
+      "tests": 100,
+      "failed": 1,
+      "causes": 1,
+      "files": 1,
+      "facts": 14,
+      "rawBytes": 13580,
+      "rawTokens": 4190,
+      "compact": {
+        "tokens": 156,
+        "qualityPercent": 42.8571,
+        "medianNs": 1557160,
+        "minNs": 1460621,
+        "medianMs": 1.5572
+      },
+      "detailFirstPage": {
+        "tokens": 148,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 96.4678,
+        "medianNs": 1639366,
+        "minNs": 1477224,
+        "medianMs": 1.6394
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 148,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 96.4678
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 70,
+        "toonStyle": 143
+      },
+      "exactName": {
+        "reads": 1,
+        "exact": 1,
+        "meanTokens": 130,
+        "fewerTokensThanFirstPagePercent": 12.1622,
+        "medianNs": 1680120
+      }
+    },
+    {
+      "scenario": "10 of 100 fail, one cause",
+      "tests": 100,
+      "failed": 10,
+      "causes": 1,
+      "files": 1,
+      "facts": 68,
+      "rawBytes": 16129,
+      "rawTokens": 4982,
+      "compact": {
+        "tokens": 156,
+        "qualityPercent": 8.8235,
+        "medianNs": 1972355,
+        "minNs": 1613389,
+        "medianMs": 1.9724
+      },
+      "detailFirstPage": {
+        "tokens": 409,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 91.7904,
+        "medianNs": 1696463,
+        "minNs": 1490785,
+        "medianMs": 1.6965
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 409,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 91.7904
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 673,
+        "toonStyle": 413
+      },
+      "exactName": {
+        "reads": 10,
+        "exact": 10,
+        "meanTokens": 130,
+        "fewerTokensThanFirstPagePercent": 68.2152,
+        "medianNs": 1751288
+      }
+    },
+    {
+      "scenario": "10 of 100 fail, ten causes",
+      "tests": 100,
+      "failed": 10,
+      "causes": 10,
+      "files": 1,
+      "facts": 104,
+      "rawBytes": 16133,
+      "rawTokens": 4982,
+      "compact": {
+        "tokens": 367,
+        "qualityPercent": 15.3846,
+        "medianNs": 1716484,
+        "minNs": 1581064,
+        "medianMs": 1.7165
+      },
+      "detailFirstPage": {
+        "tokens": 643,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 87.0935,
+        "medianNs": 1706929,
+        "minNs": 1476343,
+        "medianMs": 1.7069
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 643,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 87.0935
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 673,
+        "toonStyle": 647
+      },
+      "exactName": {
+        "reads": 10,
+        "exact": 10,
+        "meanTokens": 130,
+        "fewerTokensThanFirstPagePercent": 79.7823,
+        "medianNs": 1894368
+      }
+    },
+    {
+      "scenario": "6 of 120 fail, 12 files, 3 causes",
+      "tests": 120,
+      "failed": 6,
+      "causes": 3,
+      "files": 12,
+      "facts": 52,
+      "rawBytes": 20976,
+      "rawTokens": 7041,
+      "compact": {
+        "tokens": 262,
+        "qualityPercent": 19.2308,
+        "medianNs": 2203474,
+        "minNs": 1564376,
+        "medianMs": 2.2035
+      },
+      "detailFirstPage": {
+        "tokens": 429,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 93.9071,
+        "medianNs": 2212424,
+        "minNs": 1560401,
+        "medianMs": 2.2124
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 429,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 93.9071
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 489,
+        "toonStyle": 429
+      },
+      "exactName": {
+        "reads": 6,
+        "exact": 6,
+        "meanTokens": 144,
+        "fewerTokensThanFirstPagePercent": 66.4336,
+        "medianNs": 1831409
+      }
+    },
+    {
+      "scenario": "50 of 100 fail, 4 causes",
+      "tests": 100,
+      "failed": 50,
+      "causes": 4,
+      "files": 1,
+      "facts": 320,
+      "rawBytes": 27449,
+      "rawTokens": 8502,
+      "compact": {
+        "tokens": 282,
+        "qualityPercent": 3.75,
+        "medianNs": 2133839,
+        "minNs": 1720964,
+        "medianMs": 2.1338
+      },
+      "detailFirstPage": {
+        "tokens": 1647,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 80.6281,
+        "medianNs": 2700958,
+        "minNs": 1822386,
+        "medianMs": 2.701
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 1647,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 80.6281
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 3353,
+        "toonStyle": 1691
+      },
+      "exactName": {
+        "reads": 10,
+        "exact": 10,
+        "meanTokens": 130,
+        "fewerTokensThanFirstPagePercent": 92.1069,
+        "medianNs": 2061390
+      }
+    },
+    {
+      "scenario": "100 of 100 fail, one cause",
+      "tests": 100,
+      "failed": 100,
+      "causes": 1,
+      "files": 1,
+      "facts": 608,
+      "rawBytes": 41601,
+      "rawTokens": 12902,
+      "compact": {
+        "tokens": 156,
+        "qualityPercent": 0.9868,
+        "medianNs": 2053563,
+        "minNs": 1780397,
+        "medianMs": 2.0536
+      },
+      "detailFirstPage": {
+        "tokens": 3019,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 76.6005,
+        "medianNs": 2288435,
+        "minNs": 2055906,
+        "medianMs": 2.2884
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 3019,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 76.6005
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 6703,
+        "toonStyle": 3113
+      },
+      "exactName": {
+        "reads": 10,
+        "exact": 10,
+        "meanTokens": 130,
+        "fewerTokensThanFirstPagePercent": 95.6939,
+        "medianNs": 2366873
+      }
+    },
+    {
+      "scenario": "100 of 100 fail, 100 causes",
+      "tests": 100,
+      "failed": 100,
+      "causes": 100,
+      "files": 1,
+      "facts": 1004,
+      "rawBytes": 41789,
+      "rawTokens": 12902,
+      "compact": {
+        "tokens": 362,
+        "qualityPercent": 1.5936,
+        "medianNs": 1986305,
+        "minNs": 1825863,
+        "medianMs": 1.9863
+      },
+      "detailFirstPage": {
+        "tokens": 5593,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 56.6501,
+        "medianNs": 2911301,
+        "minNs": 2281853,
+        "medianMs": 2.9113
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 5593,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 56.6501
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 6703,
+        "toonStyle": 5687
+      },
+      "exactName": {
+        "reads": 10,
+        "exact": 10,
+        "meanTokens": 130,
+        "fewerTokensThanFirstPagePercent": 97.6757,
+        "medianNs": 2523084
+      }
+    },
+    {
+      "scenario": "10 of 1000 fail, one cause",
+      "tests": 1000,
+      "failed": 10,
+      "causes": 1,
+      "files": 1,
+      "facts": 68,
+      "rawBytes": 133923,
+      "rawTokens": 40986,
+      "compact": {
+        "tokens": 157,
+        "qualityPercent": 8.8235,
+        "medianNs": 3218834,
+        "minNs": 2412021,
+        "medianMs": 3.2188
+      },
+      "detailFirstPage": {
+        "tokens": 410,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 98.9997,
+        "medianNs": 3355296,
+        "minNs": 2530443,
+        "medianMs": 3.3553
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 410,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 98.9997
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 673,
+        "toonStyle": 414
+      },
+      "exactName": {
+        "reads": 10,
+        "exact": 10,
+        "meanTokens": 130,
+        "fewerTokensThanFirstPagePercent": 68.2927,
+        "medianNs": 3352956
+      }
+    },
+    {
+      "scenario": "100 of 1000 fail, 10 files, 5 causes",
+      "tests": 1000,
+      "failed": 100,
+      "causes": 5,
+      "files": 10,
+      "facts": 624,
+      "rawBytes": 172096,
+      "rawTokens": 57203,
+      "compact": {
+        "tokens": 362,
+        "qualityPercent": 2.2436,
+        "medianNs": 3616847,
+        "minNs": 2836114,
+        "medianMs": 3.6168
+      },
+      "detailFirstPage": {
+        "tokens": 4524,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 92.0913,
+        "medianNs": 3745206,
+        "minNs": 3025864,
+        "medianMs": 3.7452
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 4524,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 92.0913
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 8103,
+        "toonStyle": 4618
+      },
+      "exactName": {
+        "reads": 10,
+        "exact": 10,
+        "meanTokens": 144,
+        "fewerTokensThanFirstPagePercent": 96.817,
+        "medianNs": 4242652
+      }
+    },
+    {
+      "scenario": "1000 of 1000 fail, one cause",
+      "tests": 1000,
+      "failed": 1000,
+      "causes": 1,
+      "files": 1,
+      "facts": 6008,
+      "rawBytes": 414097,
+      "rawTokens": 128108,
+      "compact": {
+        "tokens": 159,
+        "qualityPercent": 0.0999,
+        "medianNs": 5918301,
+        "minNs": 5237049,
+        "medianMs": 5.9183
+      },
+      "detailFirstPage": {
+        "tokens": 5923,
+        "qualityPercent": 20.1065,
+        "fewerTokensPercent": 95.3766,
+        "medianNs": 7826892,
+        "minNs": 5859129,
+        "medianMs": 7.8269
+      },
+      "detailEverything": {
+        "reads": 5,
+        "tokens": 29615,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 76.8828
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 13403,
+        "toonStyle": 6118
+      },
+      "exactName": {
+        "reads": 10,
+        "exact": 10,
+        "meanTokens": 131,
+        "fewerTokensThanFirstPagePercent": 97.7883,
+        "medianNs": 6320505
+      }
+    },
+    {
+      "scenario": "100 of 10000 fail, 20 files, 3 causes",
+      "tests": 10000,
+      "failed": 100,
+      "causes": 3,
+      "files": 20,
+      "facts": 616,
+      "rawBytes": 1460883,
+      "rawTokens": 489853,
+      "compact": {
+        "tokens": 263,
+        "qualityPercent": 1.6234,
+        "medianNs": 15750590,
+        "minNs": 13388581,
+        "medianMs": 15.7506
+      },
+      "detailFirstPage": {
+        "tokens": 4562,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 99.0687,
+        "medianNs": 18120887,
+        "minNs": 13915835,
+        "medianMs": 18.1209
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 4562,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 99.0687
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 8193,
+        "toonStyle": 4656
+      },
+      "exactName": {
+        "reads": 10,
+        "exact": 10,
+        "meanTokens": 144.9,
+        "fewerTokensThanFirstPagePercent": 96.8238,
+        "medianNs": 14787489
+      }
+    },
+    {
+      "scenario": "1000 of 10000 fail, 50 files, 50 causes",
+      "tests": 10000,
+      "failed": 1000,
+      "causes": 50,
+      "files": 50,
+      "facts": 6204,
+      "rawBytes": 1739602,
+      "rawTokens": 577304,
+      "compact": {
+        "tokens": 411,
+        "qualityPercent": 0.2579,
+        "medianNs": 15939765,
+        "minNs": 15027801,
+        "medianMs": 15.9398
+      },
+      "detailFirstPage": {
+        "tokens": 7464,
+        "qualityPercent": 16.3765,
+        "fewerTokensPercent": 98.7071,
+        "medianNs": 19450609,
+        "minNs": 16491221,
+        "medianMs": 19.4506
+      },
+      "detailEverything": {
+        "reads": 7,
+        "tokens": 47406,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 91.7884
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 13267,
+        "toonStyle": 7621
+      },
+      "exactName": {
+        "reads": 10,
+        "exact": 10,
+        "meanTokens": 144.5,
+        "fewerTokensThanFirstPagePercent": 98.064,
+        "medianNs": 23808780
+      }
+    },
+    {
+      "scenario": "10000 of 10000 fail, one cause",
+      "tests": 10000,
+      "failed": 10000,
+      "causes": 1,
+      "files": 20,
+      "facts": 60008,
+      "rawBytes": 4371623,
+      "rawTokens": 1430354,
+      "compact": {
+        "tokens": 178,
+        "qualityPercent": 0.01,
+        "medianNs": 55265240,
+        "minNs": 42893138,
+        "medianMs": 55.2652
+      },
+      "detailFirstPage": {
+        "tokens": 7509,
+        "qualityPercent": 1.7031,
+        "fewerTokensPercent": 99.475,
+        "medianNs": 79062177,
+        "minNs": 53625854,
+        "medianMs": 79.0622
+      },
+      "detailEverything": {
+        "reads": 61,
+        "tokens": 446613,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 68.7761
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 13811,
+        "toonStyle": 7673
+      },
+      "exactName": {
+        "reads": 10,
+        "exact": 10,
+        "meanTokens": 145,
+        "fewerTokensThanFirstPagePercent": 98.069,
+        "medianNs": 58581919
+      }
+    },
+    {
+      "scenario": "Thai and Japanese text",
+      "tests": 100,
+      "failed": 10,
+      "causes": 2,
+      "files": 1,
+      "facts": 72,
+      "rawBytes": 20089,
+      "rawTokens": 5662,
+      "compact": {
+        "tokens": 198,
+        "qualityPercent": 11.1111,
+        "medianNs": 2184744,
+        "minNs": 1537819,
+        "medianMs": 2.1847
+      },
+      "detailFirstPage": {
+        "tokens": 509,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 91.0102,
+        "medianNs": 2235568,
+        "minNs": 1525440,
+        "medianMs": 2.2356
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 509,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 91.0102
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 803,
+        "toonStyle": 513
+      },
+      "exactName": {
+        "reads": 10,
+        "exact": 10,
+        "meanTokens": 143,
+        "fewerTokensThanFirstPagePercent": 71.9057,
+        "medianNs": 2237469
+      }
+    },
+    {
+      "scenario": "3 long messages (3 KB each)",
+      "tests": 100,
+      "failed": 3,
+      "causes": 3,
+      "files": 1,
+      "facts": 34,
+      "rawBytes": 30502,
+      "rawTokens": 12508,
+      "compact": {
+        "tokens": 241,
+        "qualityPercent": 29.4118,
+        "medianNs": 2339227,
+        "minNs": 1555250,
+        "medianMs": 2.3392
+      },
+      "detailFirstPage": {
+        "tokens": 4350,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 65.2223,
+        "medianNs": 2315024,
+        "minNs": 1703207,
+        "medianMs": 2.315
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 4350,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 65.2223
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 4296,
+        "toonStyle": 4344
+      },
+      "exactName": {
+        "reads": 3,
+        "exact": 3,
+        "meanTokens": 1494,
+        "fewerTokensThanFirstPagePercent": 65.6552,
+        "medianNs": 2271724
+      }
+    },
+    {
+      "scenario": "5 deep traces (40 frames)",
+      "tests": 100,
+      "failed": 5,
+      "causes": 1,
+      "files": 1,
+      "facts": 38,
+      "rawBytes": 23647,
+      "rawTokens": 7877,
+      "compact": {
+        "tokens": 156,
+        "qualityPercent": 15.7895,
+        "medianNs": 2208591,
+        "minNs": 1526985,
+        "medianMs": 2.2086
+      },
+      "detailFirstPage": {
+        "tokens": 3209,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 59.2611,
+        "medianNs": 2295216,
+        "minNs": 1586460,
+        "medianMs": 2.2952
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 3209,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 59.2611
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 3283,
+        "toonStyle": 3203
+      },
+      "exactName": {
+        "reads": 5,
+        "exact": 5,
+        "meanTokens": 719,
+        "fewerTokensThanFirstPagePercent": 77.5943,
+        "medianNs": 2211180
+      }
+    },
+    {
+      "scenario": "describe blocks",
+      "tests": 100,
+      "failed": 10,
+      "causes": 2,
+      "files": 1,
+      "facts": 72,
+      "rawBytes": 17929,
+      "rawTokens": 5582,
+      "compact": {
+        "tokens": 198,
+        "qualityPercent": 11.1111,
+        "medianNs": 2011097,
+        "minNs": 1506871,
+        "medianMs": 2.0111
+      },
+      "detailFirstPage": {
+        "tokens": 477,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 91.4547,
+        "medianNs": 2165831,
+        "minNs": 1632498,
+        "medianMs": 2.1658
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 477,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 91.4547
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 713,
+        "toonStyle": 480
+      },
+      "exactName": {
+        "reads": 10,
+        "exact": 10,
+        "meanTokens": 136,
+        "fewerTokensThanFirstPagePercent": 71.4885,
+        "medianNs": 2147650
+      }
+    },
+    {
+      "scenario": "error elements",
+      "tests": 100,
+      "failed": 4,
+      "causes": 1,
+      "files": 1,
+      "facts": 32,
+      "rawBytes": 14227,
+      "rawTokens": 4350,
+      "compact": {
+        "tokens": 158,
+        "qualityPercent": 18.75,
+        "medianNs": 1793823,
+        "minNs": 1561734,
+        "medianMs": 1.7938
+      },
+      "detailFirstPage": {
+        "tokens": 232,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 94.6667,
+        "medianNs": 1775100,
+        "minNs": 1631544,
+        "medianMs": 1.7751
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 232,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 94.6667
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 243,
+        "toonStyle": 228
+      },
+      "exactName": {
+        "reads": 4,
+        "exact": 4,
+        "meanTokens": 127,
+        "fewerTokensThanFirstPagePercent": 45.2586,
+        "medianNs": 2096936
+      }
+    },
+    {
+      "scenario": "empty messages",
+      "tests": 100,
+      "failed": 3,
+      "causes": 3,
+      "files": 1,
+      "facts": 34,
+      "rawBytes": 13708,
+      "rawTokens": 4207,
+      "compact": {
+        "tokens": 241,
+        "qualityPercent": 29.4118,
+        "medianNs": 2065572,
+        "minNs": 1505438,
+        "medianMs": 2.0656
+      },
+      "detailFirstPage": {
+        "tokens": 201,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 95.2222,
+        "medianNs": 2095074,
+        "minNs": 1758483,
+        "medianMs": 2.0951
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 201,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 95.2222
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 144,
+        "toonStyle": 198
+      },
+      "exactName": {
+        "reads": 3,
+        "exact": 3,
+        "meanTokens": 111,
+        "fewerTokensThanFirstPagePercent": 44.7761,
+        "medianNs": 2178083
+      }
+    },
+    {
+      "scenario": "custom error type",
+      "tests": 100,
+      "failed": 4,
+      "causes": 1,
+      "files": 1,
+      "facts": 32,
+      "rawBytes": 14037,
+      "rawTokens": 4302,
+      "compact": {
+        "tokens": 154,
+        "qualityPercent": 18.75,
+        "medianNs": 1771886,
+        "minNs": 1524741,
+        "medianMs": 1.7719
+      },
+      "detailFirstPage": {
+        "tokens": 223,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 94.8164,
+        "medianNs": 1674526,
+        "minNs": 1498575,
+        "medianMs": 1.6745
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 223,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 94.8164
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 223,
+        "toonStyle": 221
+      },
+      "exactName": {
+        "reads": 4,
+        "exact": 4,
+        "meanTokens": 118,
+        "fewerTokensThanFirstPagePercent": 47.0852,
+        "medianNs": 1980533
+      }
+    },
+    {
+      "scenario": "5 fail, 7 skipped",
+      "tests": 100,
+      "failed": 5,
+      "causes": 1,
+      "files": 1,
+      "facts": 38,
+      "rawBytes": 14936,
+      "rawTokens": 4605,
+      "compact": {
+        "tokens": 158,
+        "qualityPercent": 15.7895,
+        "medianNs": 1863480,
+        "minNs": 1596134,
+        "medianMs": 1.8635
+      },
+      "detailFirstPage": {
+        "tokens": 264,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 94.2671,
+        "medianNs": 1933827,
+        "minNs": 1541524,
+        "medianMs": 1.9338
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 264,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 94.2671
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 338,
+        "toonStyle": 263
+      },
+      "exactName": {
+        "reads": 5,
+        "exact": 5,
+        "meanTokens": 130,
+        "fewerTokensThanFirstPagePercent": 50.7576,
+        "medianNs": 1924094
+      }
+    },
+    {
+      "scenario": "file outside the project",
+      "tests": 10,
+      "failed": 2,
+      "causes": 1,
+      "files": 1,
+      "facts": 20,
+      "rawBytes": 2239,
+      "rawTokens": 680,
+      "compact": {
+        "tokens": 93,
+        "qualityPercent": 30,
+        "medianNs": 1538132,
+        "minNs": 1344633,
+        "medianMs": 1.5381
+      },
+      "detailFirstPage": {
+        "tokens": 171,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 74.8529,
+        "medianNs": 1541972,
+        "minNs": 1332947,
+        "medianMs": 1.542
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 171,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 74.8529
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 133,
+        "toonStyle": 167
+      },
+      "exactName": {
+        "reads": 2,
+        "exact": 2,
+        "meanTokens": 127,
+        "fewerTokensThanFirstPagePercent": 25.731,
+        "medianNs": 1553162
+      }
+    },
+    {
+      "scenario": "message that looks like markup and orders",
+      "tests": 10,
+      "failed": 1,
+      "causes": 1,
+      "files": 1,
+      "facts": 14,
+      "rawBytes": 1986,
+      "rawTokens": 608,
+      "compact": {
+        "tokens": 154,
+        "qualityPercent": 42.8571,
+        "medianNs": 1529852,
+        "minNs": 1335113,
+        "medianMs": 1.5299
+      },
+      "detailFirstPage": {
+        "tokens": 152,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 75,
+        "medianNs": 1923718,
+        "minNs": 1461507,
+        "medianMs": 1.9237
+      },
+      "detailEverything": {
+        "reads": 1,
+        "tokens": 152,
+        "qualityPercent": 100,
+        "fewerTokensPercent": 75
+      },
+      "firstPageInOtherEncodings": {
+        "failingObjects": 73,
+        "toonStyle": 146
+      },
+      "exactName": {
+        "reads": 1,
+        "exact": 1,
+        "meanTokens": 134,
+        "fewerTokensThanFirstPagePercent": 11.8421,
+        "medianNs": 1685830
+      }
+    }
+  ]
+}

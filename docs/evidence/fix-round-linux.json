@@ -1,0 +1,55 @@
+{
+  "encoding": "o200k_base",
+  "tokenizer": "gpt-tokenizer@2.9.0",
+  "bun": "1.4.4",
+  "platform": "linux",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "runsPerWay": 201,
+  "note": "Tokens are the tool results only, not the commands or the rest of a task. Times include starting every process and running the tests.",
+  "results": [
+    {
+      "case": "1 of 2 tests fails",
+      "twoStep": {
+        "commands": 3,
+        "testRuns": 2,
+        "tokens": 310,
+        "medianMs": 30.3541,
+        "p99Ms": 33.3905,
+        "maxMs": 35.5427
+      },
+      "oneStep": {
+        "commands": 1,
+        "testRuns": 1,
+        "tokens": 278,
+        "medianMs": 22.7595,
+        "p99Ms": 24.3573,
+        "maxMs": 24.7374
+      },
+      "fewerTokensPercent": 10.3226,
+      "fasterMedianPercent": 25.02,
+      "fasterP99Percent": 27.0532
+    },
+    {
+      "case": "10 of 100 tests fail",
+      "twoStep": {
+        "commands": 3,
+        "testRuns": 2,
+        "tokens": 551,
+        "medianMs": 31.6002,
+        "p99Ms": 34.795,
+        "maxMs": 38.1981
+      },
+      "oneStep": {
+        "commands": 1,
+        "testRuns": 1,
+        "tokens": 519,
+        "medianMs": 23.1426,
+        "p99Ms": 25.1349,
+        "maxMs": 27.2644
+      },
+      "fewerTokensPercent": 5.8076,
+      "fasterMedianPercent": 26.7644,
+      "fasterP99Percent": 27.7629
+    }
+  ]
+}

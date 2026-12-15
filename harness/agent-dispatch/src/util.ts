@@ -3,7 +3,6 @@
  */
 import { mkdirSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { randomBytes } from 'node:crypto';
 
 export interface BangkokTime {
   date: string; // 2026-10-09
@@ -12,8 +11,12 @@ export interface BangkokTime {
   compact: string; // 261009-013012
 }
 
-export function bangkokTime(d: Date = new Date()): BangkokTime {
-  const fmt = new Intl.DateTimeFormat('en-CA', {
+// Built once: constructing a formatter costs far more than formatting, and every log line, board line and
+// task write asks for the time. Built on first use, not on import: the construction is the slowest thing a
+// fresh process does before its command starts, and a command that only reads never asks for the time.
+let bangkokFormat: Intl.DateTimeFormat | undefined;
+function bangkokFormatter(): Intl.DateTimeFormat {
+  return (bangkokFormat ??= new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Bangkok',
     year: 'numeric',
     month: '2-digit',
@@ -22,9 +25,22 @@ export function bangkokTime(d: Date = new Date()): BangkokTime {
     minute: '2-digit',
     second: '2-digit',
     hourCycle: 'h23',
-  });
+  }));
+}
+
+/**
+ * Random bytes as lowercase hex, as `randomBytes(n).toString('hex')` gave. Web Crypto is a global, so a
+ * fresh process does not load `node:crypto` only to name a task or a temp file later.
+ */
+function randomHex(bytes: number): string {
+  let hex = '';
+  for (const b of crypto.getRandomValues(new Uint8Array(bytes))) hex += b.toString(16).padStart(2, '0');
+  return hex;
+}
+
+export function bangkokTime(d: Date = new Date()): BangkokTime {
   const p: Record<string, string> = {};
-  for (const part of fmt.formatToParts(d)) p[part.type] = part.value;
+  for (const part of bangkokFormatter().formatToParts(d)) p[part.type] = part.value;
   const date = `${p.year}-${p.month}-${p.day}`;
   return {
     date,
@@ -36,7 +52,7 @@ export function bangkokTime(d: Date = new Date()): BangkokTime {
 
 /** Task id such as `261009-013012-ab12`: sortable, readable, unique enough per machine. */
 export function newId(d: Date = new Date()): string {
-  return `${bangkokTime(d).compact}-${randomBytes(2).toString('hex')}`;
+  return `${bangkokTime(d).compact}-${randomHex(2)}`;
 }
 
 export const ID_RE = /^\d{6}-\d{6}-[0-9a-f]{4}$/;
@@ -58,7 +74,7 @@ export function sleep(ms: number): Promise<void> {
 /** Write via temp file + rename so readers never see a half-written file. */
 export function writeFileAtomic(path: string, content: string): void {
   mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.tmp-${process.pid}-${randomBytes(3).toString('hex')}`;
+  const tmp = `${path}.tmp-${process.pid}-${randomHex(3)}`;
   writeFileSync(tmp, content, 'utf8');
   for (let i = 0; i < 5; i++) {
     try {

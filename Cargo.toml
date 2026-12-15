@@ -5,6 +5,19 @@ edition = "2021"
 license = "MIT"
 publish = false
 [dependencies]
+mimalloc = { version = "0.1", features = ["v2"] }
 roxmltree = "0.21"
 serde_json = "1"
 sha2 = "0.10"
+
+# One optimized unit and no symbol table: a smaller binary that starts and parses faster.
+# Unwinding stays on so a panic still removes the temporary report directory.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+# The tool's hot steps alone, to compare with the same steps in C++ (scripts/lang-bench).
+[[example]]
+name = "lang-kernels"
+path = "scripts/lang-bench/kernels.rs"
