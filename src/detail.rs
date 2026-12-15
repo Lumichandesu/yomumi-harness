@@ -244,7 +244,9 @@ pub(crate) fn bun(raw: &[u8], options: &Options) -> Checked<Value> {
             trace: trace(item, kind, message),
         });
     }
-    Ok(page.finish("yomumi.bun-failure-detail", &["file", "line"], &report))
+    let out = page.finish("yomumi.bun-failure-detail", &["file", "line"], &report);
+    super::leave((report, doc));
+    Ok(out)
 }
 
 #[cfg(test)]

@@ -227,10 +227,19 @@ fn cluster_id(typ: &str, kind: &str, message: &str, file: Option<&str>, name: &s
     sha(canonical)[..20].to_owned()
 }
 
+/// Lets go of what a command built without freeing it. Each command runs once and the
+/// process ends right after, so the system takes the memory back at once, while freeing a
+/// parsed report piece by piece costs a few milliseconds per 10,000 cases.
+pub(crate) fn leave<T>(value: T) {
+    std::mem::forget(value);
+}
+
 /// Parse a Bun report.
 fn parse(raw: &[u8], delta: bool) -> Checked<Report> {
     let doc = Document::parse(xml_text(raw)?).map_err(|_| ())?;
-    parse_root(doc.root_element(), delta)
+    let report = parse_root(doc.root_element(), delta);
+    leave(doc);
+    report
 }
 
 fn parse_root(root: Node<'_, '_>, delta: bool) -> Checked<Report> {
@@ -439,7 +448,10 @@ fn compact(
     expected_tests: Option<usize>,
 ) -> Checked<(Value, i32)> {
     let request = request(limit, show_files, exit, expected, expected_tests)?;
-    Ok(summarize(&parse(raw, false)?, &BUN, &request, Vec::new()))
+    let report = parse(raw, false)?;
+    let out = summarize(&report, &BUN, &request, Vec::new());
+    leave(report);
+    Ok(out)
 }
 
 /// `problems` holds runner-specific blockers already found while parsing.
@@ -570,7 +582,9 @@ fn compare(a: &[u8], b: &[u8], ea: i32, eb: i32, summary_only: bool) -> Compared
             "after_bun_exit_disagrees",
         ],
     )?;
-    Ok((delta(&a_report, &b_report, [a, b], summary_only)?, 0))
+    let out = delta(&a_report, &b_report, [a, b], summary_only);
+    leave([a_report, b_report]);
+    Ok((out?, 0))
 }
 
 /// Match test identities and classify changes. Callers gate each report first.
