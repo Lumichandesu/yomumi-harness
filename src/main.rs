@@ -257,6 +257,8 @@ fn parse_root(root: Node<'_, '_>, delta: bool) -> Checked<Report> {
         cases: BTreeMap::new(),
     };
     let mut last_file: (Option<&str>, Option<String>) = (None, None);
+    // Counts of the current run of one file, added to `r.files` when the file changes.
+    let mut run = FileCounts::default();
     for node in root.descendants().filter(|n| tag(*n) == Some("testcase")) {
         let name = attr(node, "name");
         if name.trim().is_empty() {
@@ -269,12 +271,10 @@ fn parse_root(root: Node<'_, '_>, delta: bool) -> Checked<Report> {
         // Cases of one file come together, so the check of a `file` value is kept for the next.
         let raw_file = attr(node, "file");
         if last_file.0 != Some(raw_file) {
+            add_run(&mut r.files, last_file.1.take(), &mut run);
             last_file = (Some(raw_file), relative_file(raw_file));
         }
-        let file = last_file.1.clone();
-        let fc = file
-            .as_ref()
-            .map(|file| r.files.entry(file.clone()).or_default());
+        let file = last_file.1.as_ref();
         if file.is_none() {
             r.unknown += 1;
         }
@@ -300,10 +300,10 @@ fn parse_root(root: Node<'_, '_>, delta: bool) -> Checked<Report> {
             }
             _ => false,
         };
-        if let Some(fc) = fc {
-            fc.tests += 1;
-            fc.failed += usize::from(signal);
-            fc.skipped += usize::from(item.and_then(tag) == Some("skipped"));
+        if file.is_some() {
+            run.tests += 1;
+            run.failed += usize::from(signal);
+            run.skipped += usize::from(item.and_then(tag) == Some("skipped"));
         }
         let result = if signal {
             let item = item.ok_or(())?;
@@ -313,7 +313,7 @@ fn parse_root(root: Node<'_, '_>, delta: bool) -> Checked<Report> {
             if delta {
                 Some(sha([typ, kind, message].join("\0")))
             } else {
-                let id = cluster_id(typ, kind, cause_text(message), file.as_deref(), name);
+                let id = cluster_id(typ, kind, cause_text(message), file.map(String::as_str), name);
                 let cluster = r.groups.entry(id).or_insert_with(|| Cluster {
                     kind: if matches!(
                         kind,
@@ -332,7 +332,7 @@ fn parse_root(root: Node<'_, '_>, delta: bool) -> Checked<Report> {
                     ..Cluster::default()
                 });
                 cluster.count += 1;
-                if let Some(f) = file.as_ref() {
+                if let Some(f) = file {
                     cluster.files.insert(f.clone());
                 } else {
                     cluster.unknown += 1;
@@ -344,7 +344,7 @@ fn parse_root(root: Node<'_, '_>, delta: bool) -> Checked<Report> {
         };
         if delta {
             let key = [
-                file.ok_or(())?,
+                file.ok_or(())?.clone(),
                 attr(node, "classname").into(),
                 name.into(),
                 attr(node, "line").into(),
@@ -357,11 +357,26 @@ fn parse_root(root: Node<'_, '_>, delta: bool) -> Checked<Report> {
                 .push(result);
         }
     }
+    add_run(&mut r.files, last_file.1, &mut run);
     if r.counts != expected || r.counts.tests == 0 {
         return Err(());
     }
     validate_suite_counts(root)?;
     Ok(r)
+}
+
+/// Adds the counts of a finished run of one file to that file's entry, and empties the run.
+fn add_run(files: &mut BTreeMap<String, FileCounts>, file: Option<String>, run: &mut FileCounts) {
+    if run.tests == 0 {
+        return;
+    }
+    let FileCounts { tests, failed, skipped } = std::mem::take(run);
+    if let Some(file) = file {
+        let fc = files.entry(file).or_default();
+        fc.tests += tests;
+        fc.failed += failed;
+        fc.skipped += skipped;
+    }
 }
 
 /// What differs between runners in a summary.
@@ -1179,6 +1194,32 @@ mod scan_tests {
         let r = parse(xml.as_bytes(), false).unwrap();
         assert_eq!(r.files["a.test.ts"].tests, 4);
         assert_eq!(r.files["b.test.ts"].tests, 1);
+        assert_eq!(r.unknown, 1);
+    }
+
+    #[test]
+    fn failed_and_skipped_cases_are_counted_under_their_file_across_runs() {
+        let cases = [
+            ("a.test.ts", "<failure type=\"AssertionError\" message=\"m\"/>"),
+            ("a.test.ts", "<skipped/>"),
+            ("b.test.ts", "<error type=\"Error\" message=\"m\"/>"),
+            ("../x.ts", "<failure type=\"Error\" message=\"m\"/>"),
+            ("a.test.ts", ""),
+            ("b.test.ts", "<skipped/>"),
+        ];
+        let body: String = cases
+            .iter()
+            .enumerate()
+            .map(|(i, (file, item))| format!(r#"<testcase file="{file}" name="t{i}">{item}</testcase>"#))
+            .collect();
+        let xml = format!(
+            r#"<testsuites name="bun test" tests="6" failures="2" errors="1" skipped="2"><testsuite>{body}</testsuite></testsuites>"#
+        );
+        let r = parse(xml.as_bytes(), false).unwrap();
+        let got = |f: &str| (r.files[f].tests, r.files[f].failed, r.files[f].skipped);
+        assert_eq!(got("a.test.ts"), (3, 1, 1));
+        assert_eq!(got("b.test.ts"), (2, 1, 1));
+        assert_eq!(r.files.len(), 2);
         assert_eq!(r.unknown, 1);
     }
 }
