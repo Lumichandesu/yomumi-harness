@@ -18,7 +18,7 @@ import { candidateKey, classify, displayName, findDependencyCycle, parseTarget, 
 import { killTree, runProcess, type RunOutcome, type RunSpec } from './runner';
 import { TaskScanMemo, appendBoardLine, boardLine, findTaskFile, listNewestTasks, logLine, readTask, renderTask, scanTasks, taskFileName, writeTask, type TaskDoc, type TaskLinks } from './taskfile';
 import { ID_RE, bangkokTime, isAlive, newId, oneLine, sleep, writeFileAtomic } from './util';
-import { checkBaseRefSyntax, createWorktree, removeIfPristine, resolveBaseRef, worktreeChanges, type Worktree } from './worktree';
+import { checkBaseRefSyntax, createWorktreeAsync, removeIfPristine, resolveBaseRef, worktreeStatus, type CreateWorktreeOptions, type Worktree } from './worktree';
 
 export interface SubmitSpec {
   to?: string;
@@ -93,7 +93,7 @@ export interface DispatcherOptions {
   adapters?: Partial<Record<AgentId, Adapter>>;
   gate?: ConcurrencyGate;
   run?: (spec: RunSpec, signal?: AbortSignal) => Promise<RunOutcome>;
-  createWorktree?: typeof createWorktree;
+  createWorktree?: (opts: CreateWorktreeOptions) => Worktree | Promise<Worktree>;
   log?: (msg: string) => void;
   cacheMs?: number;
   pollMs?: number;
@@ -108,7 +108,7 @@ export class Dispatcher {
   private readonly resolveFn: (id: AgentId) => ResolvedBinary | null;
   private readonly adapters: Record<AgentId, Adapter>;
   private readonly runFn: (spec: RunSpec, signal?: AbortSignal) => Promise<RunOutcome>;
-  private readonly createWt: typeof createWorktree;
+  private readonly createWt: (opts: CreateWorktreeOptions) => Worktree | Promise<Worktree>;
   private readonly log: (msg: string) => void;
   private readonly cacheMs: number;
   private readonly pollMs: number;
@@ -122,7 +122,7 @@ export class Dispatcher {
     this.resolveFn = opts.resolveBinary ?? resolveBinary;
     this.adapters = { ...ADAPTERS, ...(opts.adapters ?? {}) } as Record<AgentId, Adapter>;
     this.runFn = opts.run ?? runProcess;
-    this.createWt = opts.createWorktree ?? createWorktree;
+    this.createWt = opts.createWorktree ?? createWorktreeAsync;
     this.log = opts.log ?? ((m) => process.stderr.write(`[agent-dispatch] ${m}\n`));
     this.cacheMs = opts.cacheMs ?? 3000;
     this.pollMs = opts.pollMs ?? 1500;
@@ -881,11 +881,17 @@ export class Dispatcher {
       let cwd = doc.cwd;
       if (doc.mode === 'write-in-worktree') {
         try {
-          wt = this.createWt({ cwd: doc.cwd, agent: c.agent, topic: doc.topic || doc.request, id: doc.id, ...(doc.base ? { base: doc.base } : {}) });
+          // Awaited: the fetch and the checkout run without holding this thread, so other tasks are still served.
+          wt = await this.createWt({ cwd: doc.cwd, agent: c.agent, topic: doc.topic || doc.request, id: doc.id, ...(doc.base ? { base: doc.base } : {}) });
           cwd = wt.path;
           for (const w of wt.warnings) doc.log.push(logLine(`worktree: ${w}`));
         } catch (e) {
           return this.finish(doc, 'failed', `could not create a worktree: ${(e as Error).message}`);
+        }
+        // A cancel or a shutdown can land while the set-up is awaited. Nothing ran in the worktree, so it goes, as at failover.
+        if (ctrl.signal.aborted) {
+          if (removeIfPristine(wt)) doc.log.push(logLine(`removed the unused worktree ${wt.path}`));
+          return this.finish(doc, 'cancelled', this.stopReason ?? 'cancelled');
         }
       }
       const attemptDir = join(this.runDir(doc.id), `attempt-${n}-${c.agent}`);
@@ -969,8 +975,7 @@ export class Dispatcher {
         const stamp = executionStamp(doc.mode, displayName(c), caps, doc.request);
         doc.result = (stamp ? `${stamp}\n\n` : '') + summarizeResult(parsed.text, this.cfg.summaryMaxChars, resultFile);
         if (wt) {
-          const ch = worktreeChanges(wt.path, wt.base);
-          const files = ch.status.split('\n').filter(Boolean);
+          const files = worktreeStatus(wt.path).split('\n').filter(Boolean);
           doc.result += `\n\nWorktree \`${wt.path}\` on branch \`${wt.branch}\` (from ${wt.base}): ${files.length ? `${files.length} changed file(s), uncommitted, waiting for review` : 'no changes'}.`;
           if (files.length) doc.result += `\n${files.slice(0, 20).map((f) => `- \`${f.trim()}\``).join('\n')}`;
         }
