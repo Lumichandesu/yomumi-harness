@@ -348,6 +348,23 @@ describe('interrupted runs (PC crash)', () => {
     expect(t.worktree).not.toBe(join(env.dir, 'old-wt'));
   });
 
+  test('a re-queue also starts the queued tasks that wait on it, and only those', async () => {
+    const env = makeEnv();
+    const doc = crashed(env, 'read-only');
+    const waiting = env.d.submitTask({ prompt: 'Summarise what the first task found', cwd: env.cwd, mode: 'read-only', ownerQuote: QUOTE, kind: 'search', dependsOn: [doc.id] }, { run: false });
+    const unrelated = env.d.submitTask({ prompt: 'Find the tests folder', cwd: env.cwd, mode: 'read-only', ownerQuote: QUOTE, kind: 'search' }, { run: false });
+    // The id in a body only (a result that names it) does not make a dependent.
+    const named = readTask(unrelated.file)!;
+    named.result = `See ${doc.id}; it is running.`;
+    writeTask(named);
+    expect(env.d.recoverInterrupted().map((g) => g.id)).toEqual([doc.id]);
+    const r = env.d.requeue(doc.id);
+    expect(r.started).toEqual([doc.id, waiting.id]);
+    await env.d.waitIdle(20000);
+    expect(readTask(waiting.file)!.status).toBe('done');
+    expect(readTask(unrelated.file)!.status).toBe('queued');
+  });
+
   test('a task claimed by a live process is left alone', () => {
     const env = makeEnv();
     const doc = crashed(env, 'read-only');
