@@ -174,18 +174,34 @@ fn xml_text(raw: &[u8]) -> Checked<&str> {
     let input = std::str::from_utf8(raw)
         .map_err(|_| ())?
         .trim_start_matches('\u{feff}');
-    if input.contains('\0')
-        || input.match_indices("<!").any(|(i, _)| {
-            let tail = input[i + 2..].trim_start();
-            ["DOCTYPE", "ENTITY"].iter().any(|k| {
-                tail.get(..k.len())
-                    .is_some_and(|s| s.eq_ignore_ascii_case(k))
-            })
+    if input.contains('\0') || declarations(input).any(|i| {
+        let tail = input[i + 2..].trim_start();
+        ["DOCTYPE", "ENTITY"].iter().any(|k| {
+            tail.get(..k.len())
+                .is_some_and(|s| s.eq_ignore_ascii_case(k))
         })
-    {
+    }) {
         return Err(());
     }
     Ok(input)
+}
+
+/// Where `<!` starts in `input`, in order: the places `input.match_indices("<!")` gives, as the
+/// pattern cannot overlap itself. It looks for the `!`, which is rare in a report, where a
+/// search for the pair stops at every tag.
+fn declarations(input: &str) -> impl Iterator<Item = usize> + '_ {
+    let bytes = input.as_bytes();
+    let mut from = 0;
+    std::iter::from_fn(move || {
+        while let Some(at) = input[from..].find('!') {
+            let bang = from + at;
+            from = bang + 1;
+            if bang > 0 && bytes[bang - 1] == b'<' {
+                return Some(bang - 1);
+            }
+        }
+        None
+    })
 }
 
 /// The part of a failure message that names its cause: Bun pads it with line breaks.
@@ -240,6 +256,7 @@ fn parse_root(root: Node<'_, '_>, delta: bool) -> Checked<Report> {
         groups: BTreeMap::new(),
         cases: BTreeMap::new(),
     };
+    let mut last_file: (Option<&str>, Option<String>) = (None, None);
     for node in root.descendants().filter(|n| tag(*n) == Some("testcase")) {
         let name = attr(node, "name");
         if name.trim().is_empty() {
@@ -249,7 +266,12 @@ fn parse_root(root: Node<'_, '_>, delta: bool) -> Checked<Report> {
             return Err(());
         }
         r.counts.tests += 1;
-        let file = relative_file(attr(node, "file"));
+        // Cases of one file come together, so the check of a `file` value is kept for the next.
+        let raw_file = attr(node, "file");
+        if last_file.0 != Some(raw_file) {
+            last_file = (Some(raw_file), relative_file(raw_file));
+        }
+        let file = last_file.1.clone();
         let fc = file
             .as_ref()
             .map(|file| r.files.entry(file.clone()).or_default());
@@ -480,9 +502,30 @@ fn summarize(
 
 type Compared<T> = Result<T, &'static str>;
 
+/// `f(0)` and `f(1)`, the second on a thread of its own while this thread runs the first, or in
+/// turn when no thread can be started. The results, and any panic, are those of the two calls.
+pub(crate) fn both<T: Send>(f: impl Fn(usize) -> T + Sync) -> [T; 2] {
+    std::thread::scope(|s| {
+        let other = std::thread::Builder::new()
+            .stack_size(16 << 20)
+            .spawn_scoped(s, || f(1));
+        let first = f(0);
+        let second = match other {
+            Ok(handle) => handle
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+            Err(_) => f(1),
+        };
+        [first, second]
+    })
+}
+
 fn compare(a: &[u8], b: &[u8], ea: i32, eb: i32, summary_only: bool) -> Compared<(Value, i32)> {
-    let a_report = parse(a, true).map_err(|_| "before_report_invalid")?;
-    let b_report = parse(b, true).map_err(|_| "after_report_invalid")?;
+    // The two reports are independent, so they are parsed at once; the first failure reported
+    // is still the before-report's.
+    let [a_report, b_report] = both(|side| parse([a, b][side], true));
+    let a_report = a_report.map_err(|_| "before_report_invalid")?;
+    let b_report = b_report.map_err(|_| "after_report_invalid")?;
     let af = a_report.counts.errors + a_report.counts.failures;
     let bf = b_report.counts.errors + b_report.counts.failures;
     let check = |r: &Report, failed, exit, reasons: [&'static str; 3]| {
@@ -580,8 +623,9 @@ fn delta(
         }
     }
     let num = totals.iter().sum::<usize>();
+    let [before_sha, after_sha] = both(|side| sha(raw[side]));
     let mut output = json!({"schemaVersion":1,"kind":"yomumi.matched-test-delta","verdict":"matched","tests":b_report.counts.tests,
-        "files":b_report.files.len(),"beforeFailed":af,"afterFailed":bf,"changeCount":num,"beforeSha256":sha(raw[0]),"afterSha256":sha(raw[1])});
+        "files":b_report.files.len(),"beforeFailed":af,"afterFailed":bf,"changeCount":num,"beforeSha256":before_sha,"afterSha256":after_sha});
     if summary_only {
         output["changeCounts"] = json!({"fixed":totals[0],"regression":totals[1],"changed_failure":totals[2]});
         output["omittedChanges"] = json!(num);
@@ -1084,4 +1128,57 @@ fn nested_bun_suites_contribute_to_parent_counts() {
     let scope = ["mix.test.ts".into()];
     assert_eq!(compact(xml(1).as_bytes(), 6, false, Some(0), &scope, Some(2)).unwrap().1, 0);
     assert!(compact(xml(0).as_bytes(), 6, false, Some(0), &scope, Some(2)).is_err());
+}
+
+#[cfg(test)]
+mod scan_tests {
+    use super::*;
+
+    /// The search `declarations` replaces.
+    fn pattern_search(input: &str) -> Vec<usize> {
+        input.match_indices("<!").map(|(i, _)| i).collect()
+    }
+
+    #[test]
+    fn declarations_are_the_places_the_pattern_search_finds() {
+        let parts = ["<", "!", "<!", "!<", "<<!", "a", "é", "日", "\u{feff}", " ", "--", "DOCTYPE", "<!--", "-->", "\n"];
+        let mut seed = 7u64;
+        for _ in 0..50_000 {
+            let mut text = String::new();
+            for _ in 0..(seed % 12) {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                text.push_str(parts[(seed >> 33) as usize % parts.len()]);
+            }
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            assert_eq!(declarations(&text).collect::<Vec<_>>(), pattern_search(&text), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn declared_types_and_entities_are_still_refused() {
+        let body = r#"<testsuites name="bun test" tests="1" failures="0"><testcase file="a.test.ts" name="t"/></testsuites>"#;
+        assert!(xml_text(body.as_bytes()).is_ok());
+        for prefix in ["<!DOCTYPE x>", "<!doctype x>", "<! \n Entity x>", "<!-- note --><!ENTITY x \"y\">", "!<!DocType x>"] {
+            assert!(xml_text(format!("{prefix}{body}").as_bytes()).is_err(), "{prefix}");
+        }
+        assert!(xml_text(format!("<!-- ! -->{body}").as_bytes()).is_ok());
+        assert!(xml_text(format!("{body}\0").as_bytes()).is_err());
+    }
+
+    #[test]
+    fn a_kept_file_check_gives_each_case_its_own_file() {
+        // Cases of one file come together, then another file, then the first file again, then a
+        // file value that is not a relative script path: every case is counted under its own file.
+        let case = |file: &str| format!(r#"<testcase file="{file}" name="t{}"/>"#, file.len());
+        let cases = ["a.test.ts", "a.test.ts", "b.test.ts", "a.test.ts", "../x.ts", "a.test.ts"];
+        let xml = format!(
+            r#"<testsuites name="bun test" tests="{}" failures="0" skipped="0"><testsuite>{}</testsuite></testsuites>"#,
+            cases.len(),
+            cases.iter().map(|f| case(f)).collect::<String>()
+        );
+        let r = parse(xml.as_bytes(), false).unwrap();
+        assert_eq!(r.files["a.test.ts"].tests, 4);
+        assert_eq!(r.files["b.test.ts"].tests, 1);
+        assert_eq!(r.unknown, 1);
+    }
 }

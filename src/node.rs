@@ -493,8 +493,9 @@ pub(crate) fn compare(
             }
         })
     };
-    let before = load(0, "before_report_invalid")?;
-    let after = load(1, "after_report_invalid")?;
+    let [before, after] = super::both(|side| load(side, ["before_report_invalid", "after_report_invalid"][side]));
+    let before = before?;
+    let after = after?;
     comparable(
         &before,
         exits[0],
