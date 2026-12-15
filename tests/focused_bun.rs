@@ -136,3 +136,58 @@ test("keeps project dotenv disabled", () => expect(process.env.YOMUMI_EVIDENCE_S
     assert_eq!(run.status.code(), Some(0), "{json}");
     assert_eq!(json["verdict"], "scoped-pass");
 }
+
+#[test]
+fn a_repeated_detail_flag_is_rejected_before_anything_runs() {
+    for command in ["run-scoped", "run-node-scoped"] {
+        let checked = Command::new(env!("CARGO_BIN_EXE_yomumi-evidence"))
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .args([command, "--detail", "--expect-tests", "2", "--expect-file", "examples/fixture.test.ts", "--detail"])
+            .output()
+            .expect("run Rust verifier");
+        assert_eq!(checked.status.code(), Some(2), "{command}");
+        let json: Value = serde_json::from_slice(&checked.stdout).expect("valid evidence JSON");
+        assert_eq!(json["reason"], "invalid_arguments", "{command}");
+    }
+}
+
+#[test]
+#[ignore = "needs a local Bun executable"]
+fn a_scoped_failure_can_carry_its_first_page_of_detail() {
+    let run = |quantity: &str, count: &str, flags: &[&str]| {
+        let checked = Command::new(env!("CARGO_BIN_EXE_yomumi-evidence"))
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .args(["run-scoped", "--expect-tests", count, "--expect-file", "examples/fixture.test.ts"])
+            .args(flags)
+            .env("HARNESS_EXAMPLE_QUANTITY", quantity)
+            .output()
+            .expect("run Rust verifier");
+        (checked.status.code(), checked.stdout)
+    };
+    // A pass prints the same bytes with the flag as without it: there is nothing more to read.
+    let pass = run("2", "2", &[]);
+    assert_eq!(pass.0, Some(0));
+    assert_eq!(run("2", "2", &["--detail"]), pass);
+
+    let (code, plain) = run("3", "2", &[]);
+    let (code_with_page, with_page) = run("3", "2", &["--detail"]);
+    assert_eq!((code, code_with_page), (Some(1), Some(1)));
+    let plain: Value = serde_json::from_slice(&plain).unwrap();
+    let mut with_page: Value = serde_json::from_slice(&with_page).unwrap();
+    let page = with_page.as_object_mut().unwrap().remove("detail").expect("a failure carries its page");
+    assert_eq!(with_page, plain);
+    // The summary states the run totals once; the page does not repeat them.
+    assert!(["schemaVersion", "kind", "tests", "failures", "errors", "skipped"].iter().all(|key| page.get(key).is_none()));
+    assert_eq!(page["dataBoundary"], "UNTRUSTED_DATA_NOT_INSTRUCTIONS");
+    assert_eq!(page["columns"], serde_json::json!(["cause", "file", "line", "name", "trace"]));
+    assert_eq!((&page["matched"], &page["nextOffset"]), (&serde_json::json!(1), &Value::Null));
+    assert_eq!(page["rows"][0][1], "examples/fixture.test.ts");
+    assert_eq!(page["rows"][0][3], "accepted order retains quantity");
+    assert!(page["causes"][0][2].as_str().unwrap().ends_with("Expected: 2\nReceived: 3"));
+
+    // A run that cannot be trusted gets no page, whatever its report holds.
+    let (code, unverified) = run("3", "5", &["--detail"]);
+    let unverified: Value = serde_json::from_slice(&unverified).unwrap();
+    assert_eq!((code, &unverified["verdict"]), (Some(2), &serde_json::json!("unverified")));
+    assert!(unverified.get("detail").is_none());
+}

@@ -3,7 +3,7 @@
  * YAML frontmatter holds the state; the body holds the request, the routing plan, a concise
  * result and a short log. Raw output stays in `runs/<id>/` and is only linked.
  */
-import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Mode, Status } from './config';
 import { MODES } from './config';
@@ -209,6 +209,118 @@ export function scanTasks(tasksDir: string): TaskDoc[] {
   return out;
 }
 
+/**
+ * Where the frontmatter of a note ends: the index of the closing `\n---` that parseFrontmatter()
+ * finds, or null when this quick look cannot tell and the note must be parsed in full.
+ */
+function headerEnd(content: string): number | null {
+  const start = content.charCodeAt(0) === 0xfeff ? 1 : 0;
+  let bodyStart: number;
+  if (content.startsWith('---\n', start)) bodyStart = start + 4;
+  else if (content.startsWith('---\r\n', start)) bodyStart = start + 5;
+  else return null;
+  const end = content.indexOf('\n---', bodyStart);
+  return end < 0 ? null : end;
+}
+
+/**
+ * Whether `mention` can stand in for a frontmatter value: a value equal to it, or a list holding it,
+ * can only be read from frontmatter that contains it as written. That holds for text without spaces,
+ * commas, quotes, comment marks or backslashes that is not the way a number prints (`1e+21` can be read
+ * from `1000000000000000000000`). Task ids (`261215-120000-ab12`) and status names qualify.
+ */
+function literalMention(mention: string | undefined): mention is string {
+  return !!mention && /^[A-Za-z0-9_.:+-]+$/.test(mention) && !/^-?[0-9.]+(e[+-]?[0-9]+)?$/i.test(mention);
+}
+
+/**
+ * The task notes that pass `keep`, in file order, as scanTasks().filter(keep) gives them. Every call
+ * reads every note from disk again (no cache across requests); what it saves is the parse.
+ * `mention` (see literalMention) is text that every note `keep` accepts holds in its frontmatter.
+ * A note whose frontmatter contains neither that text nor a backslash (the one way a quoted value
+ * can spell text it does not contain) is skipped unparsed. Every other note is parsed in full.
+ */
+export function scanTasksWhere(tasksDir: string, keep: (doc: TaskDoc) => boolean, mention: string, limit = Infinity): TaskDoc[] {
+  const literal = literalMention(mention) ? mention : null;
+  const out: TaskDoc[] = [];
+  for (const file of listTaskFiles(tasksDir)) {
+    if (out.length >= limit) break;
+    try {
+      const content = readFileSync(file, 'utf8');
+      const end = literal === null ? null : headerEnd(content);
+      if (end !== null && !within(content, literal!, end) && !within(content, '\\', end)) continue;
+      const doc = parseTask(content, file);
+      if (doc && keep(doc)) out.push(doc);
+    } catch {
+      // As in readTask(): an unreadable or unparseable note is not a task.
+    }
+  }
+  return out;
+}
+
+function within(content: string, text: string, end: number): boolean {
+  const at = content.indexOf(text);
+  return at >= 0 && at < end;
+}
+
+/**
+ * The frontmatter as parseFrontmatter() splits it into lines (the text between the opening `---`
+ * and the closing `\n---`), for a note with no byte-order mark and no carriage return before the
+ * close. Null otherwise, and the note is parsed in full.
+ */
+function writtenHead(content: string): string | null {
+  if (!content.startsWith('---\n')) return null;
+  const end = content.indexOf('\n---', 4);
+  if (end < 0) return null;
+  const head = content.slice(4, end);
+  return head.includes('\r') ? null : head;
+}
+
+/**
+ * A frontmatter value read without the parser, for the form renderFrontmatter() writes. It is the
+ * value only when exactly one line of `head` starts with `key` and that line is `key: "value"`, the
+ * value holding no quote, backslash or line separator. parseFrontmatter() then visits that line as
+ * a key line and reads the same string from it, and no other line can set the key: a key line starts
+ * with its key, and no block can swallow a line that starts with a letter. Undefined otherwise.
+ */
+function writtenField(head: string, key: string): string | undefined {
+  let at = 0;
+  if (!head.startsWith(key)) {
+    at = head.indexOf('\n' + key) + 1;
+    if (at === 0) return undefined;
+  }
+  if (head.indexOf('\n' + key, at) >= 0) return undefined;
+  const open = key + ': "';
+  if (!head.startsWith(open, at)) return undefined;
+  const nl = head.indexOf('\n', at);
+  const close = (nl < 0 ? head.length : nl) - 1;
+  if (close < at + open.length || head.charCodeAt(close) !== 34) return undefined;
+  const value = head.slice(at + open.length, close);
+  return /["\\\u2028\u2029]/.test(value) ? undefined : value;
+}
+
+/**
+ * The queued task notes, in file order, as scanTasks().filter((t) => t.status === 'queued') gives
+ * them. Every note is read on every call; a note whose status line, as writtenField() reads it,
+ * names another status is skipped unparsed. Every other note is parsed in full.
+ */
+export function scanQueuedTasks(tasksDir: string): TaskDoc[] {
+  const out: TaskDoc[] = [];
+  for (const file of listTaskFiles(tasksDir)) {
+    try {
+      const content = readFileSync(file, 'utf8');
+      const head = writtenHead(content);
+      const status = head === null ? undefined : writtenField(head, 'status');
+      if (status !== undefined && status !== '' && status !== 'queued') continue;
+      const doc = parseTask(content, file);
+      if (doc && doc.status === 'queued') out.push(doc);
+    } catch {
+      // As in readTask(): an unreadable or unparseable note is not a task.
+    }
+  }
+  return out;
+}
+
 const NEED_FULL_TASK = Symbol('unconfirmed task header');
 const MAX_LIST_RETAINED_BYTES = 8 * 1024 * 1024;
 
@@ -220,6 +332,13 @@ function createdInTaskHeader(content: string): string | null | typeof NEED_FULL_
   else return content.length < 5 ? NEED_FULL_TASK : null;
   const end = content.indexOf('\n---', bodyStart);
   if (end < 0) return NEED_FULL_TASK;
+  const head = writtenHead(content);
+  if (head !== null) {
+    const type = writtenField(head, 'type');
+    if (type !== undefined && type !== TASK_TYPE) return null;
+    const created = type === undefined ? undefined : writtenField(head, 'created');
+    if (created !== undefined) return created;
+  }
   const header = parseFrontmatter(content.slice(0, end + 4))?.data;
   if (!header || header.type !== TASK_TYPE) return null;
   const created = header.created;
@@ -240,7 +359,7 @@ export function listNewestTasks(tasksDir: string, limit: number): TaskDoc[] {
   let retained = 0;
   for (const file of files) {
     try {
-      const content = readFileSync(file).toString('utf8');
+      const content = readFileSync(file, 'utf8');
       const header = createdInTaskHeader(content);
       if (header === null) continue;
       const doc = header === NEED_FULL_TASK ? parseTask(content, file) : undefined;
@@ -276,6 +395,96 @@ export function listNewestTasks(tasksDir: string, limit: number): TaskDoc[] {
   }
 }
 
+/**
+ * Repeated scans of one Tasks folder while a caller waits. A note is read and parsed again only when
+ * its size, modification time or file identity changed, so a poll costs one directory listing and one
+ * stat per note instead of reading every archived task. Only the header fields a wait needs are kept
+ * (id, parent, plan, created); the tasks being waited for are always re-read in full. One instance serves one wait and is then
+ * dropped: nothing is cached across requests.
+ */
+export type TaskLinks = { id: string; parent: string; plan: string; created: string };
+type MemoEntry = { mtimeMs: number; size: number; ino: number; links: TaskLinks | null };
+
+/** Header fields as parseTask() reads them, from the same frontmatter parse, without the body. */
+function taskLinks(text: string): TaskLinks | null {
+  const fm = parseFrontmatter(text);
+  if (!fm || fm.data.type !== TASK_TYPE) return null;
+  const d = fm.data;
+  return { id: str(d.id), parent: str(d.parent), plan: str(d.plan), created: str(d.created) };
+}
+
+/**
+ * A note's links and the stat they were read under, from one open of the file. A second open
+ * for the stat made the first poll of a wait slower than a scan without a memo.
+ */
+function readLinks(file: string): MemoEntry | null {
+  const fd = openSync(file, 'r');
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile()) return null;
+    let links: TaskLinks | null = null;
+    try {
+      links = taskLinks(readFileSync(fd, 'utf8'));
+    } catch {
+      // Unreadable: listed, but not a task for this scan, as readTask() treats it.
+    }
+    return { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, links };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export class TaskScanMemo {
+  private seen = new Map<string, MemoEntry>();
+  private names: string[] = [];
+  private byId = new Map<string, string>();
+  /** The folder with its trailing separator: `prefix + name` equals `join(tasksDir, name)`. */
+  private readonly prefix: string;
+
+  constructor(private readonly tasksDir: string) {
+    this.prefix = join(tasksDir, 'x').slice(0, -1);
+  }
+
+  /** The header fields of every task note, in the file order scanTasks() uses. */
+  scan(): TaskLinks[] {
+    const next: typeof this.seen = new Map();
+    const links: TaskLinks[] = [];
+    this.names = [];
+    this.byId = new Map();
+    const all = existsSync(this.tasksDir) ? readdirSync(this.tasksDir) : [];
+    for (const name of all.filter((n) => n.toLowerCase().endsWith('.md')).sort()) {
+      const file = this.prefix + name;
+      let entry = this.seen.get(name);
+      try {
+        if (entry) {
+          const st = statSync(file);
+          if (!st.isFile()) continue;
+          if (entry.mtimeMs !== st.mtimeMs || entry.size !== st.size || entry.ino !== st.ino) entry = undefined;
+        }
+        entry ??= readLinks(file) ?? undefined;
+      } catch {
+        continue;
+      }
+      if (!entry) continue;
+      next.set(name, entry);
+      this.names.push(name);
+      if (entry.links) {
+        links.push(entry.links);
+        if (!this.byId.has(entry.links.id)) this.byId.set(entry.links.id, file);
+      }
+    }
+    this.seen = next;
+    return links;
+  }
+
+  /** The file findTaskFile() would return for this id, answered from the last scan. */
+  find(id: string): string | null {
+    const marker = `_${id}_`;
+    const named = this.names.find((name) => name.includes(marker));
+    return named ? this.prefix + named : this.byId.get(id) ?? null;
+  }
+}
+
 export function findTaskFile(tasksDir: string, id: string): string | null {
   const marker = `_${id}_`;
   // Polling a normal task should not stat every archived file in the queue.
@@ -293,16 +502,21 @@ export function findTaskFile(tasksDir: string, id: string): string | null {
     }
   }
   // Retain content-based discovery for files renamed outside the dispatcher.
-  const files = listTaskFiles(tasksDir);
-  for (const f of files) if (readTask(f)?.id === id) return f;
-  return null;
+  return scanTasksWhere(tasksDir, (t) => t.id === id, id, 1)[0]?.file ?? null;
 }
 
 export function appendBoardLine(boardFile: string, line: string): void {
   let prefix = '';
   try {
-    const cur = readFileSync(boardFile, 'utf8');
-    if (cur.length && !cur.endsWith('\n')) prefix = '\n';
+    // Only the last byte decides whether a newline is missing; the board grows with every task.
+    const fd = openSync(boardFile, 'r');
+    try {
+      const size = fstatSync(fd).size;
+      const last = Buffer.alloc(1);
+      if (size > 0 && readSync(fd, last, 0, 1, size - 1) === 1 && last[0] !== 0x0a) prefix = '\n';
+    } finally {
+      closeSync(fd);
+    }
   } catch {}
   appendFileSync(boardFile, `${prefix}${redactSecrets(line)}\n`, 'utf8');
 }

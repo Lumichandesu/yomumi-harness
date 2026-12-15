@@ -1,5 +1,5 @@
 //! Verify Node JUnit and Node test-runner events collected by one owned invocation.
-use super::{bounded, count_value, node, relative_file, request, wait_for_runner, Compared, ScopedReport};
+use super::{bounded, count_value, detail, node, relative_file, request, wait_for_runner, Compared, ScopedReport};
 use serde_json::{json, Value};
 use std::{
     fmt::Write,
@@ -95,7 +95,12 @@ fn parse_summaries(text: &str, expected_file: &Path) -> Compared<RunSummary> {
 
 pub(crate) fn run(mut args: impl Iterator<Item = String>) -> Compared<(Value, i32)> {
     let (mut count, mut file, mut timeout) = (None, None, None);
+    let mut with_detail = false;
     while let Some(flag) = args.next() {
+        if flag == "--detail" && !with_detail {
+            with_detail = true;
+            continue;
+        }
         let value = args.next().ok_or("invalid_arguments")?;
         match flag.as_str() {
             "--expect-file" if file.is_none() => {
@@ -150,6 +155,10 @@ pub(crate) fn run(mut args: impl Iterator<Item = String>) -> Compared<(Value, i3
         .map_err(|_| "invalid_arguments")?;
     let (mut output, code) = node::compact_owned(&bytes, &file, &req, observed)?;
     output["evidenceSource"] = json!("same_node_invocation");
+    if with_detail && code == 1 {
+        let page = node::detail(&bytes, Some(&file), &detail::Options::default()).map_err(|()| "node_report_invalid")?;
+        output["detail"] = detail::nested(page);
+    }
     Ok((output, code))
 }
 

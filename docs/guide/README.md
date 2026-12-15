@@ -41,4 +41,6 @@ This guide borrows the documentation pattern of a short front door and task-orie
 
 [Node test runner reports and exact durations](13-node-junit.md)
 
+[The second read: which tests failed, why and where](14-second-read.md)
+
 [The wider Yomumi Harness system: multi-agent dispatch, model routing and evidence-first rules](../system/README.md)

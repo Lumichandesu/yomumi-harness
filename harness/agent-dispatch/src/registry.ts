@@ -6,7 +6,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { childProcess } from './proc';
 import type { AgentId } from './config';
 import { AGENT_IDS } from './config';
 
@@ -183,10 +183,10 @@ function existing(p: string): string | null {
 export function listProcessNames(): string[] {
   try {
     if (process.platform === 'win32') {
-      const r = spawnSync('tasklist', ['/FO', 'CSV', '/NH'], { windowsHide: true, encoding: 'utf8', timeout: 15000 });
+      const r = childProcess().spawnSync('tasklist', ['/FO', 'CSV', '/NH'], { windowsHide: true, encoding: 'utf8', timeout: 15000 });
       return parseTasklist(r.stdout ?? '');
     }
-    const r = spawnSync('ps', ['-A', '-o', 'comm='], { encoding: 'utf8', timeout: 15000 });
+    const r = childProcess().spawnSync('ps', ['-A', '-o', 'comm='], { encoding: 'utf8', timeout: 15000 });
     return (r.stdout ?? '')
       .split('\n')
       .map((l) => l.trim().split('/').pop()!.toLowerCase())
@@ -208,7 +208,7 @@ export function parseTasklist(csv: string): string[] {
 /** Image name of one pid (Windows), used before killing a pid recorded by another process. */
 export function processNameOf(pid: number): string | null {
   if (process.platform !== 'win32') return null;
-  const r = spawnSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { windowsHide: true, encoding: 'utf8', timeout: 10000 });
+  const r = childProcess().spawnSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { windowsHide: true, encoding: 'utf8', timeout: 10000 });
   return parseTasklist(r.stdout ?? '')[0] ?? null;
 }
 

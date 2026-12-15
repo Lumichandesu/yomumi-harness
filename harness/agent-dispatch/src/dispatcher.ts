@@ -16,9 +16,9 @@ import { redactSecrets } from './redact';
 import { AGENTS, detectAgents, processNameOf, resolveBinary, type AgentStatus, type ResolvedBinary } from './registry';
 import { candidateKey, classify, displayName, findDependencyCycle, parseTarget, route, validateTargetModel, type Classification, type RouteResult } from './routing';
 import { killTree, runProcess, type RunOutcome, type RunSpec } from './runner';
-import { appendBoardLine, boardLine, findTaskFile, listNewestTasks, logLine, readTask, renderTask, scanTasks, taskFileName, writeTask, type TaskDoc } from './taskfile';
+import { TaskScanMemo, appendBoardLine, boardLine, findTaskFile, listNewestTasks, logLine, readTask, renderTask, scanQueuedTasks, scanTasks, scanTasksWhere, taskFileName, writeTask, type TaskDoc, type TaskLinks } from './taskfile';
 import { ID_RE, bangkokTime, isAlive, newId, oneLine, sleep, writeFileAtomic } from './util';
-import { checkBaseRefSyntax, createWorktree, removeIfPristine, resolveBaseRef, worktreeChanges, type Worktree } from './worktree';
+import { checkBaseRefSyntax, createWorktreeAsync, removeIfPristine, resolveBaseRef, worktreeStatus, type CreateWorktreeOptions, type Worktree } from './worktree';
 
 export interface SubmitSpec {
   to?: string;
@@ -93,7 +93,7 @@ export interface DispatcherOptions {
   adapters?: Partial<Record<AgentId, Adapter>>;
   gate?: ConcurrencyGate;
   run?: (spec: RunSpec, signal?: AbortSignal) => Promise<RunOutcome>;
-  createWorktree?: typeof createWorktree;
+  createWorktree?: (opts: CreateWorktreeOptions) => Worktree | Promise<Worktree>;
   log?: (msg: string) => void;
   cacheMs?: number;
   pollMs?: number;
@@ -108,7 +108,7 @@ export class Dispatcher {
   private readonly resolveFn: (id: AgentId) => ResolvedBinary | null;
   private readonly adapters: Record<AgentId, Adapter>;
   private readonly runFn: (spec: RunSpec, signal?: AbortSignal) => Promise<RunOutcome>;
-  private readonly createWt: typeof createWorktree;
+  private readonly createWt: (opts: CreateWorktreeOptions) => Worktree | Promise<Worktree>;
   private readonly log: (msg: string) => void;
   private readonly cacheMs: number;
   private readonly pollMs: number;
@@ -122,7 +122,7 @@ export class Dispatcher {
     this.resolveFn = opts.resolveBinary ?? resolveBinary;
     this.adapters = { ...ADAPTERS, ...(opts.adapters ?? {}) } as Record<AgentId, Adapter>;
     this.runFn = opts.run ?? runProcess;
-    this.createWt = opts.createWorktree ?? createWorktree;
+    this.createWt = opts.createWorktree ?? createWorktreeAsync;
     this.log = opts.log ?? ((m) => process.stderr.write(`[agent-dispatch] ${m}\n`));
     this.cacheMs = opts.cacheMs ?? 3000;
     this.pollMs = opts.pollMs ?? 1500;
@@ -155,6 +155,31 @@ export class Dispatcher {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Re-read a task from the file it was last seen in, without listing the folder. If that file is gone
+   * or no longer holds this task (renamed in Obsidian), the task is looked up again as tryLoad() does.
+   */
+  private reload(id: string, file: string | undefined): TaskDoc | null {
+    const doc = file ? readTask(file) : null;
+    return doc?.id === id ? doc : this.tryLoad(id);
+  }
+
+  /** Where status() and result() last read each task. A place to look first, never the content. */
+  private seenFiles = new Map<string, string>();
+
+  /**
+   * load() for the read-only status and result calls. Finding a task by id lists the whole Tasks
+   * folder, which is nearly all of what such a call costs, so the file it was last read from is tried
+   * first, as reload() does within a run. The note itself is read again on every call.
+   */
+  private loadSeen(id: string): TaskDoc {
+    const doc = this.reload(id, this.seenFiles.get(id));
+    if (!doc) throw new Error(`Task ${id} not found in ${this.cfg.paths.tasksDir}`);
+    if (this.seenFiles.size >= 4096 && !this.seenFiles.has(id)) this.seenFiles.clear();
+    this.seenFiles.set(id, doc.file);
+    return doc;
   }
 
   runDir(id: string): string {
@@ -269,7 +294,7 @@ export class Dispatcher {
     if (spec.ownerQuote.trim() !== root.owner_quote.trim()) throw new Error('the owner quote must be carried unchanged from the root task');
     if (root.mode === 'read-only' && spec.mode !== 'read-only') throw new Error('a hand-off cannot exceed the root task mode (read-only)');
     if (spec.cwd !== parent.cwd && spec.cwd !== root.cwd) throw new Error('a hand-off must use the cwd of its parent or root task');
-    const count = scanTasks(this.cfg.paths.tasksDir).filter((t) => (t.root || t.id) === root.id).length;
+    const count = scanTasksWhere(this.cfg.paths.tasksDir, (t) => (t.root || t.id) === root.id, root.id).length;
     if (count >= this.cfg.maxTasksPerRoot) throw new Error(`root task ${root.id} already has ${count} tasks (max ${this.cfg.maxTasksPerRoot})`);
     return { root, hop, ancestors: new Set(chain.map((d) => `${d.agent}:${d.model}`)) };
   }
@@ -544,7 +569,7 @@ export class Dispatcher {
    */
   async runQueue(opts: { dryRun?: boolean; wait?: boolean } = {}): Promise<{ rows: PlanRow[]; table: string; started: string[]; rejected: string[] }> {
     const statuses = this.agents(true);
-    const docs = scanTasks(this.cfg.paths.tasksDir).filter((d) => d.status === 'queued' && !this.running.has(d.id) && !this.claimedElsewhere(d.id));
+    const docs = scanQueuedTasks(this.cfg.paths.tasksDir).filter((d) => !this.running.has(d.id) && !this.claimedElsewhere(d.id));
     const rows: PlanRow[] = [];
     const accepted: TaskDoc[] = [];
     const rejected: string[] = [];
@@ -699,9 +724,9 @@ export class Dispatcher {
     } catch {}
   }
 
-  private cancelRequested(id: string): boolean {
+  private cancelRequested(id: string, file?: string): boolean {
     if (existsSync(join(this.runDir(id), 'cancel'))) return true;
-    const doc = this.tryLoad(id);
+    const doc = this.reload(id, file);
     return doc?.status === 'cancelled';
   }
 
@@ -731,11 +756,13 @@ export class Dispatcher {
       this.log(`task ${id} is claimed by another dispatcher process`);
       return this.tryLoad(id);
     }
+    let file: string | undefined;
     const poll = setInterval(() => {
-      if (!ctrl.signal.aborted && this.cancelRequested(id)) ctrl.abort();
+      if (!ctrl.signal.aborted && this.cancelRequested(id, file)) ctrl.abort();
     }, this.pollMs);
     try {
       let doc = this.load(id);
+      file = doc.file;
       if (doc.status !== 'queued') return doc;
       const depFailure = await this.waitForDeps(doc, ctrl.signal);
       doc = this.load(id);
@@ -763,23 +790,53 @@ export class Dispatcher {
     }
   }
 
+  /**
+   * Wait until every dependency is done. The poll stays as the floor: it is what sees a dependency that
+   * another dispatcher process runs, or a status edited by hand. On top of it, the end of a dependency
+   * that runs in this process, and a cancellation of the waiting task, end the current poll early, so
+   * neither sits out the rest of a poll that has nothing left to wait for.
+   */
   private async waitForDeps(doc: TaskDoc, signal: AbortSignal): Promise<string | null> {
     const deadline = Date.now() + 12 * 3600 * 1000;
-    while (doc.depends_on.length) {
-      let pending = false;
-      for (const depId of doc.depends_on) {
-        const dep = this.tryLoad(depId);
-        if (!dep) return `dependency ${depId} not found`;
-        if (dep.status === 'done') continue;
-        if (TERMINAL.includes(dep.status)) return `dependency ${depId} ended with status ${dep.status}`;
-        pending = true;
+    const files = new Map<string, string>();
+    let wake: (() => void) | null = null;
+    const poke = () => wake?.();
+    // One reaction per run of a dependency, however many polls the wait lasts.
+    const watched = new Set<Promise<unknown>>();
+    signal.addEventListener('abort', poke);
+    try {
+      while (doc.depends_on.length) {
+        let pending = false;
+        for (const depId of doc.depends_on) {
+          const dep = this.reload(depId, files.get(depId));
+          if (!dep) return `dependency ${depId} not found`;
+          files.set(depId, dep.file);
+          if (dep.status === 'done') continue;
+          if (TERMINAL.includes(dep.status)) return `dependency ${depId} ended with status ${dep.status}`;
+          pending = true;
+          const run = this.running.get(depId)?.promise;
+          if (run && !watched.has(run)) {
+            watched.add(run);
+            run.then(poke, poke);
+          }
+        }
+        if (!pending) return null;
+        if (signal.aborted) return null;
+        if (Date.now() > deadline) return 'dependencies did not finish within 12 hours';
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(done, this.pollMs);
+          function done() {
+            clearTimeout(timer);
+            wake = null;
+            resolve();
+          }
+          wake = done;
+        });
       }
-      if (!pending) return null;
-      if (signal.aborted) return null;
-      if (Date.now() > deadline) return 'dependencies did not finish within 12 hours';
-      await sleep(this.pollMs);
+      return null;
+    } finally {
+      signal.removeEventListener('abort', poke);
     }
-    return null;
   }
 
   private async attempts(doc: TaskDoc, ctrl: AbortController): Promise<TaskDoc> {
@@ -824,11 +881,17 @@ export class Dispatcher {
       let cwd = doc.cwd;
       if (doc.mode === 'write-in-worktree') {
         try {
-          wt = this.createWt({ cwd: doc.cwd, agent: c.agent, topic: doc.topic || doc.request, id: doc.id, ...(doc.base ? { base: doc.base } : {}) });
+          // Awaited: the fetch and the checkout run without holding this thread, so other tasks are still served.
+          wt = await this.createWt({ cwd: doc.cwd, agent: c.agent, topic: doc.topic || doc.request, id: doc.id, ...(doc.base ? { base: doc.base } : {}) });
           cwd = wt.path;
           for (const w of wt.warnings) doc.log.push(logLine(`worktree: ${w}`));
         } catch (e) {
           return this.finish(doc, 'failed', `could not create a worktree: ${(e as Error).message}`);
+        }
+        // A cancel or a shutdown can land while the set-up is awaited. Nothing ran in the worktree, so it goes, as at failover.
+        if (ctrl.signal.aborted) {
+          if (removeIfPristine(wt)) doc.log.push(logLine(`removed the unused worktree ${wt.path}`));
+          return this.finish(doc, 'cancelled', this.stopReason ?? 'cancelled');
         }
       }
       const attemptDir = join(this.runDir(doc.id), `attempt-${n}-${c.agent}`);
@@ -912,8 +975,7 @@ export class Dispatcher {
         const stamp = executionStamp(doc.mode, displayName(c), caps, doc.request);
         doc.result = (stamp ? `${stamp}\n\n` : '') + summarizeResult(parsed.text, this.cfg.summaryMaxChars, resultFile);
         if (wt) {
-          const ch = worktreeChanges(wt.path, wt.base);
-          const files = ch.status.split('\n').filter(Boolean);
+          const files = worktreeStatus(wt.path).split('\n').filter(Boolean);
           doc.result += `\n\nWorktree \`${wt.path}\` on branch \`${wt.branch}\` (from ${wt.base}): ${files.length ? `${files.length} changed file(s), uncommitted, waiting for review` : 'no changes'}.`;
           if (files.length) doc.result += `\n${files.slice(0, 20).map((f) => `- \`${f.trim()}\``).join('\n')}`;
         }
@@ -1016,7 +1078,7 @@ export class Dispatcher {
   }
 
   status(id: string): Record<string, unknown> {
-    const d = this.load(id);
+    const d = this.loadSeen(id);
     return {
       id: d.id,
       status: d.status,
@@ -1047,7 +1109,7 @@ export class Dispatcher {
   }
 
   result(id: string): { status: Status; summary: string; task_file: string; run_log: string } {
-    const d = this.load(id);
+    const d = this.loadSeen(id);
     return { status: d.status, summary: d.result || '(no result yet)', task_file: d.file, run_log: d.run_log };
   }
 
@@ -1056,7 +1118,11 @@ export class Dispatcher {
   /** Task ids of a plan (from its task files), in plan order. */
   planTaskIds(planId: string): string[] {
     if (!ID_RE.test(planId)) throw new Error('invalid plan_id');
-    const ids = scanTasks(this.cfg.paths.tasksDir)
+    return this.planOrder(scanTasks(this.cfg.paths.tasksDir), planId);
+  }
+
+  private planOrder(tasks: TaskLinks[], planId: string): string[] {
+    const ids = tasks
       .filter((t) => t.plan === planId)
       .sort((a, b) => a.created.localeCompare(b.created) || a.id.localeCompare(b.id))
       .map((t) => t.id);
@@ -1065,18 +1131,37 @@ export class Dispatcher {
   }
 
   /**
+   * waitTasks() for the tasks of a plan. The plan's ids come from the scan the wait starts with, so the
+   * Tasks folder is read once, not once in full for the ids and again for the first poll.
+   */
+  async waitPlan(planId: string, timeoutMs: number): Promise<{ docs: TaskDoc[]; done: boolean }> {
+    if (!ID_RE.test(planId)) throw new Error('invalid plan_id');
+    const memo = new TaskScanMemo(this.cfg.paths.tasksDir);
+    const links = memo.scan();
+    return this.waitTasks(this.planOrder(links, planId), timeoutMs, { memo, links });
+  }
+
+  /**
    * Wait until every task is terminal (or the timeout passes), then return them. Tasks running in this
    * process are awaited directly; tasks owned by another dispatcher process are polled from their files.
    * Hand-off children created meanwhile are included, so one call covers the whole plan.
    */
-  async waitTasks(ids: string[], timeoutMs: number): Promise<{ docs: TaskDoc[]; done: boolean }> {
+  async waitTasks(ids: string[], timeoutMs: number, first?: { memo: TaskScanMemo; links: TaskLinks[] }): Promise<{ docs: TaskDoc[]; done: boolean }> {
     const end = Date.now() + Math.max(0, timeoutMs);
     const all = new Set(ids);
-    const collect = (): TaskDoc[] => {
-      for (const t of scanTasks(this.cfg.paths.tasksDir)) if (t.parent && all.has(t.parent)) all.add(t.id);
-      return [...all].map((id) => this.tryLoad(id)).filter(Boolean) as TaskDoc[];
+    // Each poll looks for new hand-off children. Unchanged notes are not read again during this wait.
+    const memo = first?.memo ?? new TaskScanMemo(this.cfg.paths.tasksDir);
+    const collect = (links = memo.scan()): TaskDoc[] => {
+      for (const t of links) if (t.parent && all.has(t.parent)) all.add(t.id);
+      const docs: TaskDoc[] = [];
+      for (const id of all) {
+        const file = memo.find(id);
+        const doc = file ? readTask(file) : null;
+        if (doc) docs.push(doc);
+      }
+      return docs;
     };
-    let docs = collect();
+    let docs = collect(first?.links);
     while (Date.now() < end && docs.some((d) => !TERMINAL.includes(d.status))) {
       const local = docs.map((d) => this.running.get(d.id)?.promise).filter(Boolean) as Promise<unknown>[];
       const step = Math.min(Math.max(this.pollMs, 250), end - Date.now());
@@ -1095,8 +1180,8 @@ export class Dispatcher {
    */
   recoverInterrupted(): TaskDoc[] {
     const out: TaskDoc[] = [];
-    for (const doc of scanTasks(this.cfg.paths.tasksDir)) {
-      if (doc.status !== 'running' || this.running.has(doc.id) || this.claimedElsewhere(doc.id)) continue;
+    for (const doc of scanTasksWhere(this.cfg.paths.tasksDir, (t) => t.status === 'running', 'running')) {
+      if (this.running.has(doc.id) || this.claimedElsewhere(doc.id)) continue;
       if (!ID_RE.test(doc.id)) continue;
       const rt = this.readRuntime(doc.id);
       let note = '';
@@ -1147,8 +1232,8 @@ export class Dispatcher {
     if (opts.run !== false) {
       this.start(id);
       started.push(id);
-      for (const dep of scanTasks(this.cfg.paths.tasksDir)) {
-        if (dep.status === 'queued' && dep.depends_on.includes(id) && !this.running.has(dep.id) && !this.claimedElsewhere(dep.id)) {
+      for (const dep of scanTasksWhere(this.cfg.paths.tasksDir, (t) => t.status === 'queued' && t.depends_on.includes(id), id)) {
+        if (!this.running.has(dep.id) && !this.claimedElsewhere(dep.id)) {
           this.start(dep.id);
           started.push(dep.id);
         }
