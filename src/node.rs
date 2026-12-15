@@ -191,7 +191,9 @@ fn names_a_file(name: &str) -> bool {
 /// `file` is the caller's declaration of the report's origin, already validated.
 fn parse(raw: &[u8], file: Option<&str>) -> Checked<NodeReport> {
     let doc = Document::parse(xml_text(raw)?).map_err(|_| ())?;
-    parse_root(doc.root_element(), file)
+    let report = parse_root(doc.root_element(), file);
+    super::leave(doc);
+    report
 }
 
 /// The id `compact` gives a Node failure cluster.
