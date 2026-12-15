@@ -16,7 +16,7 @@ import { redactSecrets } from './redact';
 import { AGENTS, detectAgents, processNameOf, resolveBinary, type AgentStatus, type ResolvedBinary } from './registry';
 import { candidateKey, classify, displayName, findDependencyCycle, parseTarget, route, validateTargetModel, type Classification, type RouteResult } from './routing';
 import { killTree, runProcess, type RunOutcome, type RunSpec } from './runner';
-import { TaskScanMemo, appendBoardLine, boardLine, findTaskFile, listNewestTasks, logLine, readTask, renderTask, scanTasks, scanTasksWhere, taskFileName, writeTask, type TaskDoc, type TaskLinks } from './taskfile';
+import { TaskScanMemo, appendBoardLine, boardLine, findTaskFile, listNewestTasks, logLine, readTask, renderTask, scanQueuedTasks, scanTasks, scanTasksWhere, taskFileName, writeTask, type TaskDoc, type TaskLinks } from './taskfile';
 import { ID_RE, bangkokTime, isAlive, newId, oneLine, sleep, writeFileAtomic } from './util';
 import { checkBaseRefSyntax, createWorktreeAsync, removeIfPristine, resolveBaseRef, worktreeStatus, type CreateWorktreeOptions, type Worktree } from './worktree';
 
@@ -569,7 +569,7 @@ export class Dispatcher {
    */
   async runQueue(opts: { dryRun?: boolean; wait?: boolean } = {}): Promise<{ rows: PlanRow[]; table: string; started: string[]; rejected: string[] }> {
     const statuses = this.agents(true);
-    const docs = scanTasks(this.cfg.paths.tasksDir).filter((d) => d.status === 'queued' && !this.running.has(d.id) && !this.claimedElsewhere(d.id));
+    const docs = scanQueuedTasks(this.cfg.paths.tasksDir).filter((d) => !this.running.has(d.id) && !this.claimedElsewhere(d.id));
     const rows: PlanRow[] = [];
     const accepted: TaskDoc[] = [];
     const rejected: string[] = [];

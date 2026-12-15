@@ -263,6 +263,64 @@ function within(content: string, text: string, end: number): boolean {
   return at >= 0 && at < end;
 }
 
+/**
+ * The frontmatter as parseFrontmatter() splits it into lines (the text between the opening `---`
+ * and the closing `\n---`), for a note with no byte-order mark and no carriage return before the
+ * close. Null otherwise, and the note is parsed in full.
+ */
+function writtenHead(content: string): string | null {
+  if (!content.startsWith('---\n')) return null;
+  const end = content.indexOf('\n---', 4);
+  if (end < 0) return null;
+  const head = content.slice(4, end);
+  return head.includes('\r') ? null : head;
+}
+
+/**
+ * A frontmatter value read without the parser, for the form renderFrontmatter() writes. It is the
+ * value only when exactly one line of `head` starts with `key` and that line is `key: "value"`, the
+ * value holding no quote, backslash or line separator. parseFrontmatter() then visits that line as
+ * a key line and reads the same string from it, and no other line can set the key: a key line starts
+ * with its key, and no block can swallow a line that starts with a letter. Undefined otherwise.
+ */
+function writtenField(head: string, key: string): string | undefined {
+  let at = 0;
+  if (!head.startsWith(key)) {
+    at = head.indexOf('\n' + key) + 1;
+    if (at === 0) return undefined;
+  }
+  if (head.indexOf('\n' + key, at) >= 0) return undefined;
+  const open = key + ': "';
+  if (!head.startsWith(open, at)) return undefined;
+  const nl = head.indexOf('\n', at);
+  const close = (nl < 0 ? head.length : nl) - 1;
+  if (close < at + open.length || head.charCodeAt(close) !== 34) return undefined;
+  const value = head.slice(at + open.length, close);
+  return /["\\\u2028\u2029]/.test(value) ? undefined : value;
+}
+
+/**
+ * The queued task notes, in file order, as scanTasks().filter((t) => t.status === 'queued') gives
+ * them. Every note is read on every call; a note whose status line, as writtenField() reads it,
+ * names another status is skipped unparsed. Every other note is parsed in full.
+ */
+export function scanQueuedTasks(tasksDir: string): TaskDoc[] {
+  const out: TaskDoc[] = [];
+  for (const file of listTaskFiles(tasksDir)) {
+    try {
+      const content = readFileSync(file, 'utf8');
+      const head = writtenHead(content);
+      const status = head === null ? undefined : writtenField(head, 'status');
+      if (status !== undefined && status !== '' && status !== 'queued') continue;
+      const doc = parseTask(content, file);
+      if (doc && doc.status === 'queued') out.push(doc);
+    } catch {
+      // As in readTask(): an unreadable or unparseable note is not a task.
+    }
+  }
+  return out;
+}
+
 const NEED_FULL_TASK = Symbol('unconfirmed task header');
 const MAX_LIST_RETAINED_BYTES = 8 * 1024 * 1024;
 
@@ -274,6 +332,13 @@ function createdInTaskHeader(content: string): string | null | typeof NEED_FULL_
   else return content.length < 5 ? NEED_FULL_TASK : null;
   const end = content.indexOf('\n---', bodyStart);
   if (end < 0) return NEED_FULL_TASK;
+  const head = writtenHead(content);
+  if (head !== null) {
+    const type = writtenField(head, 'type');
+    if (type !== undefined && type !== TASK_TYPE) return null;
+    const created = type === undefined ? undefined : writtenField(head, 'created');
+    if (created !== undefined) return created;
+  }
   const header = parseFrontmatter(content.slice(0, end + 4))?.data;
   if (!header || header.type !== TASK_TYPE) return null;
   const created = header.created;
@@ -294,7 +359,7 @@ export function listNewestTasks(tasksDir: string, limit: number): TaskDoc[] {
   let retained = 0;
   for (const file of files) {
     try {
-      const content = readFileSync(file).toString('utf8');
+      const content = readFileSync(file, 'utf8');
       const header = createdInTaskHeader(content);
       if (header === null) continue;
       const doc = header === NEED_FULL_TASK ? parseTask(content, file) : undefined;
