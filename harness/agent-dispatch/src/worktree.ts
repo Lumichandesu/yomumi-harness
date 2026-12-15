@@ -146,15 +146,17 @@ export function resolveBaseRef(cwd: string, ref: string): { ref: string; commit:
 function* createWorktreeSteps(opts: CreateWorktreeOptions): Steps<Worktree> {
   const warnings: string[] = [];
   const repo = yield* mainRepoRootSteps(opts.cwd);
+  // Checked before git sees it. The base can come from a task note, and what follows "origin/" is handed
+  // to git fetch, where it must be read as a ref and never as an option (hence the "--").
+  if (opts.base) checkBaseRefSyntax(opts.base);
   const wanted = opts.base || DEFAULT_BASE;
   const remote = /^origin\/(.+)$/.exec(wanted);
   if (opts.fetch !== false && remote) {
-    const f: GitResult = yield { args: ['fetch', '--quiet', 'origin', remote[1]!], cwd: repo, timeout: 120000 };
+    const f: GitResult = yield { args: ['fetch', '--quiet', 'origin', '--', remote[1]!], cwd: repo, timeout: 120000 };
     if (!f.ok) warnings.push(`git fetch origin ${remote[1]} failed; using the local ${wanted} ref (${f.err.split('\n')[0]})`);
   }
   let base: string;
   if (opts.base) {
-    checkBaseRefSyntax(opts.base);
     base = (yield* resolveBaseRefIn(repo, opts.base)).ref;
   } else {
     base = DEFAULT_BASE;
