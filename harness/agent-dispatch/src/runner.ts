@@ -2,7 +2,8 @@
  * Run one agent CLI hidden (no console window on Windows), capture output, enforce the timeout
  * and always kill the whole process tree on exit, timeout or cancel.
  */
-import { spawn, spawnSync } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
+import { childProcess } from './proc';
 import { StringDecoder } from 'node:string_decoder';
 import { isAlive } from './util';
 
@@ -33,7 +34,7 @@ export interface RunOutcome {
 export function killTree(pid: number): void {
   if (!pid) return;
   if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 15000 });
+    childProcess().spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 15000 });
     return;
   }
   try {
@@ -113,7 +114,7 @@ export function runProcess(spec: RunSpec, signal?: AbortSignal, terminate: (pid:
     let timedOut = false;
     let cancelled = false;
     let settled = false;
-    let child: ReturnType<typeof spawn>;
+    let child: ChildProcess;
     const finish = (exitCode: number | null, spawnError?: string) => {
       if (settled) return;
       settled = true;
@@ -142,7 +143,7 @@ export function runProcess(spec: RunSpec, signal?: AbortSignal, terminate: (pid:
       return;
     }
     try {
-      child = spawn(target.file, target.argv, {
+      child = childProcess().spawn(target.file, target.argv, {
         cwd: spec.cwd,
         env: buildEnv(spec.env),
         windowsHide: true,

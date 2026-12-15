@@ -3,7 +3,7 @@
  * explicit, validated base ref (a local branch or a remote-tracking ref) when the work depends on it.
  * The dispatcher never pushes and never commits for the agent; changes stay uncommitted for review.
  */
-import { execFile, spawnSync } from 'node:child_process';
+import { childProcess } from './proc';
 import { existsSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { slug } from './util';
@@ -49,7 +49,7 @@ type Steps<T> = Generator<GitCall, T, GitResult>;
 const gitEnv = (): NodeJS.ProcessEnv => ({ ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' });
 
 function git(args: string[], cwd: string, timeout = 60000): GitResult {
-  const r = spawnSync('git', args, {
+  const r = childProcess().spawnSync('git', args, {
     cwd,
     windowsHide: true,
     encoding: 'utf8',
@@ -62,7 +62,7 @@ function git(args: string[], cwd: string, timeout = 60000): GitResult {
 function gitAsync(args: string[], cwd: string, timeout = 60000): Promise<GitResult> {
   return new Promise((done) => {
     try {
-      const child = execFile('git', args, { cwd, windowsHide: true, encoding: 'utf8', timeout, env: gitEnv() }, (error, stdout, stderr) => {
+      const child = childProcess().execFile('git', args, { cwd, windowsHide: true, encoding: 'utf8', timeout, env: gitEnv() }, (error, stdout, stderr) => {
         done({ ok: !error, out: String(stdout ?? '').trim(), err: String(stderr ?? '').trim() });
       });
       // spawnSync gives git a closed stdin; do the same here.
