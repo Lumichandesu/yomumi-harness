@@ -859,7 +859,12 @@ fn wait_for_runner(
         }
         match child.try_wait() {
             Ok(Some(status)) => return Ok(status),
-            Ok(None) => std::thread::sleep(remaining.min(Duration::from_millis(20))),
+            // A focused run can end within a few milliseconds, so its first second is checked
+            // every millisecond; after that every 5 ms. A check is one non-blocking wait.
+            Ok(None) => {
+                let nap = if start.elapsed() < Duration::from_secs(1) { 1 } else { 5 };
+                std::thread::sleep(remaining.min(Duration::from_millis(nap)))
+            }
             Err(_) => {
                 stop(&mut child)?;
                 return Err(wait_reason);
