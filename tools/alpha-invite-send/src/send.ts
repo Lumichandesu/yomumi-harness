@@ -1,14 +1,16 @@
 import { join } from "node:path";
 import { DEFAULT_FROM, DEFAULT_REPLY_TO, DEFAULT_THROTTLE_MS, DEFAULT_MAX_PER_RUN, failClosed } from "./paths";
 import { loadManifest, sendableRows, type ManifestRow } from "./manifest";
-import { parseDraftPointer, resolveDraftPath, extractSection, sectionToBody, applyScopeLine, parseScopeLines, renderText, toHtml } from "./drafts";
+import { parseDraftPointer, resolveDraftPath, extractSection, sectionToBody, applyScopeLine, parseScopeLines, renderText } from "./drafts";
 import { parseSums, verifyAttachments, readAttachmentBase64 } from "./attachments";
-import { MarkdownCodesParser, readCodesFile } from "./codes";
+import { MarkdownCodesParser, readCodesFile, type CodeEntry } from "./codes";
 import { assignCodes, assertCodeSupply, loadAssignmentFile, mergeAssignments, writeAssignmentFile, type Assignment } from "./assign";
 import { sendBrevo, type BrevoPayload, type BrevoResult } from "./brevo";
 import { sendSmtp, type SmtpTransport } from "./smtp";
 import { loadIdempotency, appendIdempotency } from "./idempotency";
 import { recipientHash } from "./redaction";
+import { renderLetterHtml, LOGO_CID, LOGO_FILE } from "./letter-html";
+import { existsSync, readFileSync } from "node:fs";
 import { info, printCounts, type Counts } from "./log";
 
 export type SendArgs = {
@@ -32,7 +34,7 @@ export type SendArgs = {
   apiKey: string;
   transport?: "http" | "smtp";
   smtp?: SmtpTransport;
-  parser?: { parse(md: string): { unused: string[]; used: string[]; total: number } };
+  parser?: { parse(md: string): { unused: string[]; used: string[]; total: number; entries?: CodeEntry[] } };
 };
 
 export type Rendered = {
@@ -83,7 +85,7 @@ export async function prepare(args: SendArgs): Promise<{
   const md = await readCodesFile(args.codesFile);
   const parser = args.parser ?? new MarkdownCodesParser();
   const parsed = parser.parse(md);
-  const previous = await loadAssignmentFile(args.assignmentFile);
+  const previous = refreshRotated(await loadAssignmentFile(args.assignmentFile), rows, parsed.entries ?? []);
   const already = new Set(previous.map((a) => a.id));
   const usedCodes = new Set(previous.map((a) => a.code));
   const unused = parsed.unused.filter((c) => !usedCodes.has(c));
@@ -95,11 +97,14 @@ export async function prepare(args: SendArgs): Promise<{
   );
   const assignments = mergeAssignments(previous, fresh);
   const byId = new Map(assignments.map((a) => [a.id, a]));
+  refuseBrevoTemplateSyntax(rows, byId);
   await writeAssignmentFile(args.assignmentFile, args.codesFile, assignments);
   info(`assignment file: ${args.assignmentFile} (${assignments.length})`);
 
   const rendered: Rendered[] = [];
   const scopeCache = new Map<string, Map<string, string>>();
+  // The logo travels inside the email (multipart/related), so it needs the SMTP transport.
+  const logoSrc = logoPath(args) ? `cid:${LOGO_CID}` : undefined;
   for (const row of rows) {
     const assignment = byId.get(row.id);
     if (!assignment) throw failClosed(`no assignment for ${row.id}`);
@@ -118,9 +123,51 @@ export async function prepare(args: SendArgs): Promise<{
     }
     const subject = renderText(row.subject, row.name, assignment.code);
     const text = renderText(body, row.name, assignment.code);
-    rendered.push({ row, assignment, subject, text, html: toHtml(text) });
+    const html = renderLetterHtml(text, { code: assignment.code, subject, lang: row.language, logoSrc });
+    rendered.push({ row, assignment, subject, text, html });
   }
   return { rows, assignments, rendered };
+}
+
+/**
+ * A code rotated with issue-alpha-code.ts (--rotate-*) gets a new active row in the note under the
+ * same label, and the old row is revoked with a blank code. Re-assign such rows from the note, so a
+ * revoked code is never sent. Applies only to this wave's rows and only when the note is labelled.
+ */
+export function refreshRotated(previous: Assignment[], rows: ManifestRow[], entries: CodeEntry[]): Assignment[] {
+  const labeled = entries.filter((e) => e.id);
+  if (!labeled.length) return previous;
+  const current = new Map<string, string>();
+  for (const e of labeled) if (e.status === "unused" && e.value) current.set(e.id!.trim().toLowerCase(), e.value);
+  const wave = new Set(rows.map((r) => r.id));
+  const stale = previous.filter((a) => wave.has(a.id) && current.get(a.id.toLowerCase()) !== a.code);
+  if (!stale.length) return previous;
+  info(`assignment: ${stale.length} row(s) take the note's current code (rotated or revoked since the last run)`);
+  const drop = new Set(stale);
+  return previous.filter((a) => !drop.has(a));
+}
+
+/**
+ * Brevo reads "{{", "{%" and "{#" in a message as its template language, also over SMTP relay:
+ * tested 11 Dec 2026, a code with "{{" or "{%" made Brevo drop the email after accepting it, and
+ * "{#" changed the code and removed the text part. Single braces, closers and other specials pass.
+ * Rotate such a code (issue-alpha-code.ts --rotate-file) before sending. Prints row ids, never codes.
+ */
+export const BREVO_TEMPLATE_OPENER = /\{[{%#]/;
+function refuseBrevoTemplateSyntax(rows: ManifestRow[], byId: Map<string, Assignment>): void {
+  const bad = rows.filter((r) => BREVO_TEMPLATE_OPENER.test(byId.get(r.id)?.code ?? ""));
+  if (bad.length) {
+    throw failClosed(
+      `${bad.length} code(s) contain "{{", "{%" or "{#", which Brevo treats as template syntax; rotate them first: ${bad.map((r) => r.id).join(", ")}`,
+    );
+  }
+}
+
+/** The package's email logo (assets/yomumi-logo-email.png), used only with the SMTP transport. */
+function logoPath(args: SendArgs): string | null {
+  if (args.transport !== "smtp") return null;
+  const p = join(args.packageDir, "assets", LOGO_FILE);
+  return existsSync(p) ? p : null;
 }
 
 async function payloadFor(
@@ -129,6 +176,7 @@ async function payloadFor(
   toEmail: string,
   toName: string,
 ): Promise<BrevoPayload> {
+  const logo = logoPath(args);
   const attachment = [];
   for (const name of item.row.attachments) {
     attachment.push({
@@ -144,6 +192,9 @@ async function payloadFor(
     textContent: item.text,
     htmlContent: item.html,
     attachment,
+    ...(logo && item.html.includes(`cid:${LOGO_CID}`)
+      ? { inlineImages: [{ cid: LOGO_CID, name: "yomumi-logo.png", contentType: "image/png", content: readFileSync(logo).toString("base64") }] }
+      : {}),
   };
 }
 
