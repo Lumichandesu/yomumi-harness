@@ -37,6 +37,40 @@ function stuff(raw: string): string {
   return raw.replace(/^\./gm, "..").replace(/\r?\n/g, "\r\n");
 }
 
+const INLINE_CID = /^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+$/;
+const INLINE_TYPE = /^image\/(png|jpeg|gif)$/;
+
+/** The text/html part, wrapped in multipart/related with its inline images when there are any. */
+function htmlParts(payload: BrevoPayload): string[] {
+  const html = [
+    `Content-Type: text/html; charset=UTF-8`,
+    `Content-Transfer-Encoding: base64`,
+    "",
+    wrap76(Buffer.from(payload.htmlContent, "utf8").toString("base64")),
+  ];
+  const images = payload.inlineImages ?? [];
+  if (!images.length) return html;
+  const related = `rel_${randomUUID().replace(/-/g, "")}`;
+  const out = [`Content-Type: multipart/related; boundary="${related}"; type="text/html"`, "", `--${related}`, ...html];
+  for (const img of images) {
+    if (!INLINE_CID.test(img.cid)) throw failClosed("inline image has an invalid content id");
+    if (!INLINE_TYPE.test(img.contentType)) throw failClosed("inline image has an unsupported type");
+    if (!payload.htmlContent.includes(`cid:${img.cid}`)) throw failClosed("inline image is not used by the HTML");
+    const filename = img.name.replace(/["\\\r\n]/g, "_");
+    out.push(
+      `--${related}`,
+      `Content-Type: ${img.contentType}; name="${filename}"`,
+      `Content-Transfer-Encoding: base64`,
+      `Content-ID: <${img.cid}>`,
+      `Content-Disposition: inline; filename="${filename}"`,
+      "",
+      wrap76(img.content.replace(/\s+/g, "")),
+    );
+  }
+  out.push(`--${related}--`);
+  return out;
+}
+
 export function buildMime(payload: BrevoPayload, messageId: string): string {
   const mixed = `mix_${randomUUID().replace(/-/g, "")}`;
   const alt = `alt_${randomUUID().replace(/-/g, "")}`;
@@ -64,10 +98,7 @@ export function buildMime(payload: BrevoPayload, messageId: string): string {
     "",
     wrap76(Buffer.from(payload.textContent, "utf8").toString("base64")),
     `--${alt}`,
-    `Content-Type: text/html; charset=UTF-8`,
-    `Content-Transfer-Encoding: base64`,
-    "",
-    wrap76(Buffer.from(payload.htmlContent, "utf8").toString("base64")),
+    ...htmlParts(payload),
     `--${alt}--`,
   ];
   for (const att of payload.attachment ?? []) {
