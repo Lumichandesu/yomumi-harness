@@ -11,6 +11,8 @@ export type BrevoPayload = {
   textContent: string;
   htmlContent: string;
   attachment?: { name: string; content: string }[];
+  /** SMTP only: images shown inside the HTML (multipart/related), e.g. the logo. Never sent to the HTTP API. */
+  inlineImages?: { cid: string; name: string; contentType: string; content: string }[];
 };
 
 export type BrevoResult = { messageId: string };
@@ -41,7 +43,7 @@ export async function sendBrevo(
       "content-type": "application/json",
       "api-key": apiKey,
     },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...payload, inlineImages: undefined }),
   });
   let json: { messageId?: string; code?: string; message?: string } = {};
   try {
