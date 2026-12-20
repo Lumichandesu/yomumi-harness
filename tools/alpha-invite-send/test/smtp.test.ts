@@ -117,7 +117,7 @@ describe("SMTP send against local stub", () => {
     try {
       const r = await runCli(smtpArgs(wd, ["--dry-run", "--test-to", "qa-test@example.com"], stub), { BREVO_API_KEY: "" });
       expect(r.exit).toBe(0);
-      expect(r.stdout).toMatch(/sent: 1\s+failed: 0\s+skipped: 0/);
+      expect(r.stdout).toMatch(/test-sample sent: 1\s+failed: 0\s+skipped: 0/);
       const ledger = existsSync(wd.idem) ? readFileSync(wd.idem, "utf8").trim() : "";
       expect(ledger).toBe("");
       expect(stub.messages.length).toBe(1);
