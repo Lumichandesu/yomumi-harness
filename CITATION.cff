@@ -3,10 +3,11 @@ message: "If you use or refer to this software or its documentation, please cite
 type: software
 title: "Yomumi Harness"
 abstract: >-
-  A Rust CLI that verifies Bun JUnit XML test evidence (yomumi-evidence), and
-  documentation of a local multi-agent AI coding harness: task dispatch, model
-  routing, a weekly token budget, an agent-to-agent channel and evidence-first
-  verification.
+  A Rust CLI that verifies JUnit XML test evidence from Bun and from Node's
+  built-in test runner (yomumi-evidence), source snapshots of an agent
+  dispatcher and a free-tier LLM offload, and documentation of a local
+  multi-agent AI coding harness: task dispatch, model routing, a weekly token
+  budget, an agent-to-agent channel and evidence-first verification.
 authors:
   - alias: Lumichandesu
 repository-code: "https://github.com/Lumichandesu/yomumi-harness"
@@ -18,5 +19,6 @@ keywords:
   - model routing
   - test evidence
   - Bun
+  - Node.js
   - JUnit
   - Rust

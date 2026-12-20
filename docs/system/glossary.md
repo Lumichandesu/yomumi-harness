@@ -15,10 +15,12 @@ This glossary defines the terms used across the Yomumi Harness docs, from "agent
 | **Heavy / light** | Heavy = hard and long work for the strongest model; light = search, easy, or hard-but-short work for the cheapest capable model. See [Model routing](model-routing.md). |
 | **Kind** | `search`, `easy`, `short` or `hard`; decides the routing chain. |
 | **Routing chain** | Ordered list of agents for a kind; the first open, allowed agent wins and the rest are the failover order. |
-| **Failover** | Moving a task to the next agent in the chain when a run fails with a quota or rate-limit error. |
+| **Failover** | Moving a task to the next agent in the chain when a run fails with a quota or rate-limit error, or when the agent's headless mode auto-denies a tool it cannot prompt for. |
+| **Needs** | What a task requires of an agent: `files`, `vault`, `execute` or `network`. Agents that cannot do it in the chosen mode are skipped. See [Model routing](model-routing.md#rules-the-router-enforces). |
+| **Interrupted** | The status of a task whose dispatcher process died mid-run. It is never re-run silently; `requeue_task` does that on request. See [Crash recovery](crash-recovery.md). |
 | **LLM model routing** | Choosing a model per task by difficulty and cost. |
 | **Task file** | One Markdown file per task; both the queue entry and the record. |
-| **Worktree per writer** | Every writing agent gets its own git worktree and branch from the remote main branch. |
+| **Worktree per writer** | Every writing agent gets its own git worktree and branch, cut from the remote main branch unless the task names another base branch. |
 | **Fixed preamble** | The block prepended to every dispatched prompt: authority, hard limits, references, hand-off protocol, output format. |
 | **Hand-off** | One agent passing part of its work to another role, within hop, fan-out and cycle limits. |
 | **Hop** | One level of hand-off below the root task. |
@@ -39,6 +41,6 @@ This glossary defines the terms used across the Yomumi Harness docs, from "agent
 | **Unverified** | The evidence does not show that the intended scope ran. Never reported as a pass. |
 | **Matched** | Two runs are comparable. Not the same as passed. |
 | **False green** | A passing status that hides fewer, different or fake-backed tests. See [Evidence-first verification](evidence-first-verification.md). |
-| **Bun test harness** | Here: the `yomumi-evidence` CLI that verifies Bun JUnit XML. See the [root README](../../README.md). |
+| **Bun test harness** | Here: the `yomumi-evidence` CLI that verifies Bun JUnit XML and, with narrower file-scope guarantees, JUnit XML from Node's built-in test runner. See the [root README](../../README.md). |
 | **Machine-wide run cap** | A limit on concurrent agent runs enforced with lock files shared across processes. See [Machine load](machine-load.md). |
 | **WIP commit** | A work-in-progress commit on the agent's own branch, made so a crash cannot lose work. See [Crash recovery](crash-recovery.md). |

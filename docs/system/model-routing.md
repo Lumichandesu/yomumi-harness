@@ -60,7 +60,7 @@ The planner (the calling agent session) should pass `kind` or `weight` itself. A
 ~~~ts
 const SEARCH = /\b(find|search|locate|look ?up|list|where (is|are|do)|grep|which files?|inventory|check whether|is there)\b/i;
 const EASY   = /\b(typo|spelling|readme|docs?|comment|rename|dead code|unused|lint|format|bump|dependency hygiene|wording)\b/i;
-const HEAVY  = /\b(implement|build|refactor|architecture|design|security|auth|payment|migration|end-to-end|audit|rewrite|redesign|investigate|root cause)\b/i;
+const HEAVY  = /\b(implement|build|refactor|architecture|design|security|auth(entication|orization)?|payment|wallet|ledger|migration|end-to-end|audit|rewrite|redesign|investigate|root cause)\b/i;
 
 function classify(prompt, mode, hint) {
   if (hint.kind) return hint.kind === 'search' && mode !== 'read-only' ? 'easy' : hint.kind;
@@ -81,13 +81,14 @@ These are checks in code, not advice:
 - **Haiku never edits.** A Haiku candidate in write mode is skipped, and a `search` task requested in write mode is treated as `easy`.
 - **Hermes never writes** (we could not confine it to a worktree) and **never gets a model** (passing one is an error).
 - **Closed apps are skipped**, never launched.
+- **An agent that cannot do the job in that mode is skipped.** Every task has a `needs` list (`files` by default; also `vault`, `execute`, `network`), and every adapter declares what it can do read-only and in write mode. Hermes has no file access, so it only takes tasks that do not need `files`. Read-only Claude can reach the web but cannot run commands. Antigravity cannot read the notes vault. The plan table shows the reason for each skip.
 - **No cycles.** A candidate already in the hand-off chain is skipped.
 - **No retries of the same candidate** within one task's failover.
 - An explicitly named target stays first; the chain after it is still available for failover unless failover is turned off.
 
 ## How the weekly budget changes the order
 
-The calling session can pass Claude's current weekly usage percentage. At or above the threshold (95%), Claude moves to the end of every chain unless the task is marked urgent. An explicitly named first target is kept first; only the rest of the order changes. See [Weekly token budget](weekly-token-budget.md).
+The calling session can pass Claude's current weekly usage percentage. At or above the threshold (95%), Claude moves to the end of every chain unless the task is marked urgent. An explicitly named first target is kept first; only the rest of the order changes. A passed percentage is remembered for six hours and reused when a later call leaves it out; after that the usage counts as unknown and the order stays as it is. See [Weekly token budget](weekly-token-budget.md).
 
 ~~~ts
 if (weekly >= 95 && !urgent) {

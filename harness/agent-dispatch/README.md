@@ -1,10 +1,10 @@
 # agent-dispatch: an AI agent dispatcher for Claude Code, Codex, Antigravity, Hermes and Cursor
 
-agent-dispatch is the task dispatcher of the Yomumi Harness: you type one request, the calling agent session splits it into sub-tasks, and the dispatcher hands each one to an AI coding agent whose app is open on the same PC. It shows a heavy/light plan before anything runs, requires the owner's verbatim words on every task, gives every writing agent its own git worktree, fails over to the next agent on quota errors, caps runs at two machine-wide, and records every task as a Markdown file in a shared notes folder. It is a Bun/TypeScript CLI and a stdio MCP server with no runtime dependencies.
+agent-dispatch is the task dispatcher of the Yomumi Harness: you type one request, the calling agent session splits it into sub-tasks, and the dispatcher hands each one to an AI coding agent whose app is open on the same PC. It shows a heavy/light plan before anything runs, requires the owner's verbatim words on every task, gives every writing agent its own git worktree, fails over to the next agent on quota errors, marks tasks orphaned by a crash as `interrupted` instead of re-running them, caps runs at two machine-wide, and records every task as a Markdown file in a shared notes folder. It is a Bun/TypeScript CLI and a stdio MCP server with no runtime dependencies.
 
 How it works, why, and what went wrong along the way: [Task dispatch](../../docs/system/task-dispatch.md) · [Model routing](../../docs/system/model-routing.md) · [Agent channel](../../docs/system/agent-channel.md).
 
-> **Snapshot.** This is a public copy of our private dispatcher as of 2026-12-11, with machine-specific paths, product names and private test data removed. Our live copy keeps changing; this one is updated when we choose to publish. It was built and tested on Windows 11; the Linux and macOS code paths exist but were not tested by us.
+> **Snapshot.** This is a public copy of our private dispatcher as of 2026-12-11, plus two later changes (adaptive task-list scans on 2026-12-13, fail-closed worktree cleanup on 2026-12-14), with machine-specific paths, product names and private test data removed. Our live copy keeps changing; this one is updated when we choose to publish. It was built and tested on Windows 11; the Linux and macOS code paths exist but were not tested by us.
 
 ## Contents
 
@@ -21,7 +21,7 @@ How it works, why, and what went wrong along the way: [Task dispatch](../../docs
 ## Requirements
 
 - [Bun](https://bun.com/) 1.4 or later.
-- Git, for write tasks (each gets a worktree from `origin/main`).
+- Git, for write tasks (each gets a worktree from `origin/main`, or from the branch given with `--base-ref`).
 - At least one supported agent CLI installed and its app open: Claude Code, Codex, Antigravity (`agy`), Hermes or `cursor-agent`. Closed apps are skipped and never launched.
 
 ## Quick start
@@ -51,7 +51,7 @@ The folder needs a `README.md` (the rules every agent is told to read) and a `Bo
 | `AGENT_DISPATCH_RUNS_DIR` | `<home>/runs` | Raw output, previews and run-slot locks. Keep it out of git. |
 | `AGENT_DISPATCH_BIN_<AGENT>` | auto-detected | Full path to an agent CLI, for example `AGENT_DISPATCH_BIN_CODEX`. |
 
-`agent-dispatch.config.json` next to `package.json` can override models per agent and kind, the routing chains, timeouts and the summary size:
+`agent-dispatch.config.json` in `AGENT_DISPATCH_HOME` (by default this folder, next to `package.json`) can override models per agent and kind, the routing chains, timeouts and the summary size:
 
 ~~~json
 {
@@ -62,6 +62,16 @@ The folder needs a `README.md` (the rules every agent is told to read) and a `Bo
 ~~~
 
 It may tighten, but never loosen, these limits: at most 2 concurrent runs, 3 hops, 2 hand-offs per task and 8 tasks per root. Hermes's model is always left to Hermes. Other settings in the file are **not** clamped and can loosen behavior: `hermesAllowWrite`, `readDirs`, `maxTimeoutSec` and `autoRunHandoffs`.
+
+The remaining keys the file accepts (defaults in `src/config.ts`):
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `claudeWeeklyThreshold` | `95` | Claude weekly usage (percent) at which Claude moves to the end of every chain. |
+| `weeklyCacheMaxAgeSec` | `21600` (6 hours) | How long a reported weekly percent is reused when a caller omits it. |
+| `summaryMaxChars` | `1500` | Characters of an agent's result kept in the task file. |
+| `contextNotes` | the notes folder's `README.md` | Notes every agent is told to read before exploring. |
+| `readmeFirstForReadOnly` | `false` | Read-only tasks get the notes README as an on-demand reference, because the hard limits are already inline. `true` restores "read first". Write tasks always read it first. |
 
 ## Register the MCP server
 
@@ -110,6 +120,7 @@ Other flags: `--model`, `--kind search|easy|short|hard`, `--timeout <sec>`, `--f
 - `--needs` (default `files`) skips agents that cannot do the job in the chosen mode, also on failover. A read-only task cannot need `execute`.
 - `--template` adds a fixed rule block, so the prompt carries only what is unique to the task (`src/templates.ts`).
 - `--base-ref` cuts a write worktree from a local or remote-tracking branch instead of `origin/main`. Tags, SHAs and option-like values are refused.
+- Failover moves a task to the next suitable open agent on a quota or rate-limit error, and when Antigravity's print mode auto-denies a tool it cannot prompt for. The same agent is never retried with wider permissions. `--no-failover` turns failover off.
 - A task left `running` by a dispatcher that died is marked `interrupted` when the next one starts. Nothing re-runs by itself: use `requeue`. A write task also needs `--allow-write-rerun`, gets a fresh worktree, and keeps the old one.
 
 `scripts/smoke.ts --quote "..."` sends one "reply OK" prompt to each open agent, one at a time. It uses a little real quota.
@@ -122,7 +133,8 @@ See [Plan preview](../../docs/system/task-dispatch.md#plan-preview-heavy-or-ligh
 
 - Every prompt starts with a fixed preamble: the owner's verbatim quote, the coordination rules, and hard limits (no push, deploy, production migration, secrets, DNS/CDN/security-setting change, live-URL writes or bypass flags). Edit `src/preamble.ts` to match your own rules.
 - No adapter emits a permission-bypass flag; a test checks every adapter in both modes.
-- Write tasks run only in a fresh worktree; the dispatcher never commits or pushes. Worktrees are created under `<target repo>/.claude/worktrees/`, after a `git fetch origin main` in the target repo.
+- Write tasks run only in a fresh worktree; the dispatcher never commits or pushes. Worktrees are created under `<target repo>/.claude/worktrees/`, after a `git fetch origin main` in the target repo (or a fetch of the `origin/<branch>` given as the base).
+- An unused worktree is removed after a failover only when Git confirms it is clean and has no commits past its base. If either check fails, the worktree and its branch stay for review.
 - At most 2 agent runs at once across every dispatcher process (lock files in `runs/.slots`).
 - Hand-offs keep the root's owner quote, cannot raise the mode, and are capped and cycle-checked.
 - Prompts, task files, board lines, logs and MCP replies are scrubbed of secret-shaped text.
@@ -141,13 +153,13 @@ What the safety model does **not** cover, as published:
 bun test tests
 ~~~
 
-The suite uses a fake agent (`tests/fixtures/fake-agent.ts`), temporary folders and a throwaway git repository, so it spends no quota and touches no real vault. One MCP test runs real process detection (it lists processes, it launches nothing).
+The suite (109 tests in 14 files at this snapshot) uses a fake agent (`tests/fixtures/fake-agent.ts`), temporary folders and a throwaway git repository, so it spends no quota and touches no real vault. One MCP test runs real process detection (it lists processes, it launches nothing).
 
 ## Known limits
 
 - The dispatcher cannot prove a quote came from the owner. Anyone who can write to the notes folder can write a task file, so nothing irreversible should be unlocked by a quote alone. `run-queue` prints the plan and starts in the same step (`--dry-run` only looks), and `--watch` runs new files every interval with no confirmation: do not point it at a shared or synced folder.
 - Task ids read from hand-written task files are not re-validated before `cancel`, and `cancel` kills a recorded pid when no process image was recorded. Only trust task files you or the dispatcher wrote.
-- A task runs inside the process that started it. If that process dies hard, the task stays `running` until `cancel <id>`.
+- A task runs inside the process that started it. If that process dies hard, the task stays `running` until the next CLI command or a new MCP server's first tool call marks it `interrupted`, or until `cancel <id>`. Nothing re-runs it without `requeue`.
 - On Windows, grandchildren that an agent CLI orphaned after a normal exit are out of reach of `taskkill /T`.
 - Adapter flags and result formats were observed with the CLI versions we ran in October and November 2026. The Antigravity and Cursor adapters are partly inferred; Cursor's is unverified.
 - Timestamps and task ids use the `Asia/Bangkok` time zone (`src/util.ts`); change `bangkokTime()` for yours.
